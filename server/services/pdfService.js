@@ -375,7 +375,7 @@ Return ONLY a valid JSON array. No markdown, no code fences, no extra text.`;
     { text: prompt }
   ];
 
-  const models = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
+  const models = ['gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash'];
   let lastErr = null;
   for (const m of models) {
     try {

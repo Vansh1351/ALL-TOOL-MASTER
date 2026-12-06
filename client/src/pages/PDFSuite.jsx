@@ -924,6 +924,7 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
               page.drawRectangle({ x: el.x, y: pdfY, width: el.w, height: el.h, color: hexToRgbNorm(el.bgColor), opacity: el.opacity ?? 1 });
             }
             const lines = (el.text || '').split('\n');
+            const lh = el.lineHeight || 1.3;
             lines.forEach((line, li) => {
               const safeLine = line
                 .replace(/[•●▪]/g, '*')
@@ -931,22 +932,25 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                 .replace(/[‘’]/g, "'")
                 .replace(/[“”]/g, '"')
                 .replace(/[^\x20-\x7E]/g, ' ');
-              const ly = ph - el.y - (el.fontSize || 16) - li * ((el.fontSize || 16) * 1.3);
+              const fSize = el.fontSize || 16;
+              const ly = ph - el.y - fSize - li * (fSize * lh);
+              const tw = font.widthOfTextAtSize(safeLine, fSize);
+              let drawX = el.x;
+              if (el.textAlign === 'center') drawX = el.x + Math.max(0, (el.w - tw) / 2);
+              else if (el.textAlign === 'right') drawX = el.x + Math.max(0, el.w - tw);
               page.drawText(safeLine, {
-                x: el.x,
+                x: drawX,
                 y: ly,
-                size: el.fontSize || 16,
+                size: fSize,
                 font,
                 color: hexToRgbNorm(el.color || '#000000'),
                 opacity: el.opacity ?? 1
               });
               if (el.underline) {
-                const tw = font.widthOfTextAtSize(safeLine, el.fontSize || 16);
-                page.drawLine({ start: { x: el.x, y: ly - 2 }, end: { x: el.x + tw, y: ly - 2 }, thickness: 1, color: hexToRgbNorm(el.color || '#000000') });
+                page.drawLine({ start: { x: drawX, y: ly - 2 }, end: { x: drawX + tw, y: ly - 2 }, thickness: 1, color: hexToRgbNorm(el.color || '#000000') });
               }
               if (el.strike) {
-                const tw = font.widthOfTextAtSize(safeLine, el.fontSize || 16);
-                page.drawLine({ start: { x: el.x, y: ly + (el.fontSize || 16) * 0.35 }, end: { x: el.x + tw, y: ly + (el.fontSize || 16) * 0.35 }, thickness: 1, color: hexToRgbNorm(el.color || '#000000') });
+                page.drawLine({ start: { x: drawX, y: ly + fSize * 0.35 }, end: { x: drawX + tw, y: ly + fSize * 0.35 }, thickness: 1, color: hexToRgbNorm(el.color || '#000000') });
               }
             });
           } else if (el.type === 'rect') {
@@ -1062,6 +1066,7 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
     setMagicLoading(true);
     try {
       let extractedLayers = [];
+      const sourceBgUrl = page.originalBgDataUrl || page.bgDataUrl;
 
       // 1. Try instant vector text extraction if this is a native PDF page
       if (editorPdfBytes && page.bgType === 'pdf') {
@@ -1072,11 +1077,11 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
         const items = (textContent.items || []).filter(it => it.str && it.str.trim());
         const styles = textContent.styles || {};
 
-        // Prepare offscreen canvas to sample real background & text colors
+        // Prepare offscreen canvas to sample real background & text colors from original page
         let sampleCtx = null;
         let sampleScaleX = 1;
         let sampleScaleY = 1;
-        if (page.bgDataUrl) {
+        if (sourceBgUrl) {
           await new Promise((res) => {
             const img = new Image();
             img.onload = () => {
@@ -1090,7 +1095,7 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
               res();
             };
             img.onerror = res;
-            img.src = page.bgDataUrl;
+            img.src = sourceBgUrl;
           });
         }
 
@@ -1147,20 +1152,37 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
 
             if (sampleCtx) {
               try {
-                const sx = Math.max(0, Math.min(sampleCtx.canvas.width - 1, Math.round((l.x - 3) * sampleScaleX)));
-                const sy = Math.max(0, Math.min(sampleCtx.canvas.height - 1, Math.round((l.y + l.h * 0.5) * sampleScaleY)));
-                const bgPx = sampleCtx.getImageData(sx, sy, 1, 1).data;
-                bgColor = rgbToHex(bgPx[0], bgPx[1], bgPx[2]);
+                // Sample 8 perimeter points around the text box and pick median-luminance background color
+                const cw = sampleCtx.canvas.width;
+                const ch = sampleCtx.canvas.height;
+                const clampX = (vx) => Math.max(0, Math.min(cw - 1, Math.round(vx * sampleScaleX)));
+                const clampY = (vy) => Math.max(0, Math.min(ch - 1, Math.round(vy * sampleScaleY)));
+                const pts = [
+                  [l.x - 2, l.y - 2],
+                  [l.x + l.w * 0.5, l.y - 2],
+                  [l.x + l.w + 2, l.y - 2],
+                  [l.x - 2, l.y + l.h * 0.5],
+                  [l.x + l.w + 2, l.y + l.h * 0.5],
+                  [l.x - 2, l.y + l.h + 2],
+                  [l.x + l.w * 0.5, l.y + l.h + 2],
+                  [l.x + l.w + 2, l.y + l.h + 2]
+                ];
+                const bgSamples = pts.map(([px, py]) => {
+                  const d = sampleCtx.getImageData(clampX(px), clampY(py), 1, 1).data;
+                  return { r: d[0], g: d[1], b: d[2], lum: d[0] * 0.299 + d[1] * 0.587 + d[2] * 0.114 };
+                }).sort((a, b) => a.lum - b.lum);
+                const bgPxObj = bgSamples[Math.floor(bgSamples.length * 0.65)] || bgSamples[0];
+                bgColor = rgbToHex(bgPxObj.r, bgPxObj.g, bgPxObj.b);
 
                 // Sample central band every pixel to find true ink color even on thin fonts
                 const bx = Math.max(0, Math.round(l.x * sampleScaleX));
-                const by = Math.max(0, Math.round((l.y + l.h * 0.25) * sampleScaleY));
-                const bw = Math.max(1, Math.min(sampleCtx.canvas.width - bx, Math.round(l.w * sampleScaleX)));
-                const bh = Math.max(1, Math.min(sampleCtx.canvas.height - by, Math.round(l.h * 0.5 * sampleScaleY)));
+                const by = Math.max(0, Math.round((l.y + l.h * 0.2) * sampleScaleY));
+                const bw = Math.max(1, Math.min(cw - bx, Math.round(l.w * sampleScaleX)));
+                const bh = Math.max(1, Math.min(ch - by, Math.round(l.h * 0.6 * sampleScaleY)));
                 const boxData = sampleCtx.getImageData(bx, by, bw, bh).data;
-                let maxDist = 20;
+                let maxDist = 25;
                 for (let p = 0; p < boxData.length; p += 4) {
-                  const dist = Math.abs(boxData[p] - bgPx[0]) + Math.abs(boxData[p + 1] - bgPx[1]) + Math.abs(boxData[p + 2] - bgPx[2]);
+                  const dist = Math.abs(boxData[p] - bgPxObj.r) + Math.abs(boxData[p + 1] - bgPxObj.g) + Math.abs(boxData[p + 2] - bgPxObj.b);
                   if (dist > maxDist) {
                     maxDist = dist;
                     color = rgbToHex(boxData[p], boxData[p + 1], boxData[p + 2]);
@@ -1173,10 +1195,16 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
               id: `magic_${Date.now()}_${i}`,
               pageIdx: currentPageIdx,
               type: 'text',
-              x: Math.max(0, l.x - 3),
-              y: Math.max(0, l.y - 3),
-              w: Math.min(page.width - Math.max(0, l.x - 3), l.w + 18),
-              h: l.h + 6,
+              x: Math.max(0, l.x - 2),
+              y: Math.max(0, l.y - 2),
+              w: Math.min(page.width - Math.max(0, l.x - 2), l.w + 18),
+              h: l.h + 4,
+              _eraseBox: {
+                x: Math.max(0, l.x - 1),
+                y: Math.max(0, l.y - 1),
+                w: Math.min(page.width - Math.max(0, l.x - 1), l.w + 3),
+                h: l.h + 2
+              },
               text: l.text,
               fontFamily: 'Helvetica',
               fontSize: l.fontSize,
@@ -1197,8 +1225,8 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
 
       // 2. Fallback / Image Mode: Send current page image to Gemini Vision /api/magic-text
       if (extractedLayers.length === 0) {
-        if (!page.bgDataUrl) throw new Error('Load a PDF or image first to run Magic Text.');
-        const imgBlob = await fetch(page.bgDataUrl).then(r => r.blob());
+        if (!sourceBgUrl) throw new Error('Load a PDF or image first to run Magic Text.');
+        const imgBlob = await fetch(sourceBgUrl).then(r => r.blob());
         const fd = new FormData();
         fd.append('file', imgBlob, 'magic_page.png');
         const res = await axios.post(`${BACKEND_URL}/api/magic-text`, fd, {
@@ -1232,7 +1260,7 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
       }
 
       // Paint out original flat text onto a clean background copy so moving/editing/deleting Magic Text layers leaves zero ghost text
-      if (page.bgDataUrl && extractedLayers.length > 0) {
+      if (sourceBgUrl && extractedLayers.length > 0) {
         await new Promise((res) => {
           const img = new Image();
           img.onload = () => {
@@ -1244,17 +1272,18 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
             const sx = img.width / page.width;
             const sy = img.height / page.height;
             extractedLayers.forEach(l => {
+              const eb = l._eraseBox || l;
               ctx.fillStyle = l.bgColor && l.bgColor !== 'transparent' ? l.bgColor : '#ffffff';
-              ctx.fillRect(l.x * sx, l.y * sy, l.w * sx, l.h * sy);
+              ctx.fillRect(eb.x * sx, eb.y * sy, eb.w * sx, eb.h * sy);
             });
             const cleanedUrl = cleanCanvas.toDataURL('image/png');
-            setDocPages(prev => prev.map((pg, idx) => idx === currentPageIdx ? { ...pg, bgDataUrl: cleanedUrl, magicCleaned: true } : pg));
+            setDocPages(prev => prev.map((pg, idx) => idx === currentPageIdx ? { ...pg, originalBgDataUrl: pg.originalBgDataUrl || pg.bgDataUrl, bgDataUrl: cleanedUrl, magicCleaned: true } : pg));
             res();
           };
           img.onerror = res;
-          img.src = page.bgDataUrl;
+          img.src = sourceBgUrl;
         });
-        extractedLayers = extractedLayers.map(l => ({ ...l, bgColor: 'transparent', textAlign: 'left', lineHeight: 1.3, letterSpacing: 0 }));
+        extractedLayers = extractedLayers.map(({ _eraseBox, ...l }) => ({ ...l, bgColor: 'transparent', textAlign: 'left', lineHeight: 1.3, letterSpacing: 0 }));
       }
 
       setElements(prev => [
@@ -1646,7 +1675,9 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                         left: el.x * zoom,
                         top: el.y * zoom,
                         width: el.w * zoom,
-                        height: el.h * zoom,
+                        height: el.type === 'text' ? 'auto' : el.h * zoom,
+                        minHeight: el.h * zoom,
+                        zIndex: isSel ? 20 : 10,
                         opacity: el.opacity ?? 1,
                         transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
                         outline: isSel ? '2px dashed #06b6d4' : 'none',
@@ -1657,12 +1688,13 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                         editingTextId === el.id ? (
                           <textarea
                             autoFocus
+                            rows={Math.max(1, (el.text || '').split('\n').length)}
                             value={el.text}
                             onChange={e => setElements(prev => prev.map(x => x.id === el.id ? { ...x, text: e.target.value } : x))}
                             onBlur={() => setEditingTextId(null)}
                             onMouseDown={e => e.stopPropagation()}
                             style={{
-                              width: '100%', height: '100%', resize: 'none', border: '1px solid #06b6d4', outline: 'none',
+                              width: '100%', minHeight: el.h * zoom, resize: 'none', border: '1px solid #06b6d4', outline: 'none',
                               fontFamily: el.fontFamily, fontSize: (el.fontSize || 16) * zoom,
                               fontWeight: el.bold ? 'bold' : 'normal',
                               fontStyle: el.italic ? 'italic' : 'normal',
