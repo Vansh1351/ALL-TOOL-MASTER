@@ -136,12 +136,21 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
   const [drawColor, setDrawColor] = useState('#06b6d4');
   const [drawSize, setDrawSize] = useState(3);
 
-  // Signature modal state
+  // Signature & Custom Blank Page modal state
   const [showSignModal, setShowSignModal] = useState(false);
   const [signMode, setSignMode] = useState('draw'); // draw | type
   const [typedSign, setTypedSign] = useState('Your Signature');
   const signCanvasRef = useRef(null);
   const isSigningRef = useRef(false);
+
+  const [showBlankModal, setShowBlankModal] = useState(false);
+  const [blankCfg, setBlankCfg] = useState({
+    preset: 'a4-portrait',
+    width: 595,
+    height: 842,
+    bgColor: '#ffffff',
+    mode: 'add' // add | replace
+  });
 
   // Canvas drag/draw & Magic Text refs
   const stageRef = useRef(null);
@@ -839,6 +848,9 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
         pdfDoc = await PDFDocument.create();
         for (const p of docPages) {
           const page = pdfDoc.addPage([p.width, p.height]);
+          if (p.bgColor && p.bgColor !== '#ffffff' && p.bgColor !== 'transparent') {
+            page.drawRectangle({ x: 0, y: 0, width: p.width, height: p.height, color: hexToRgbNorm(p.bgColor) });
+          }
           if (p.bgDataUrl) {
             const bytes = await fetch(p.bgDataUrl).then(r => r.arrayBuffer());
             const img = p.bgDataUrl.includes('image/png') ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
@@ -874,7 +886,12 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
             }
             const lines = (el.text || '').split('\n');
             lines.forEach((line, li) => {
-              const safeLine = line.replace(/[^\x20-\x7E]/g, '?');
+              const safeLine = line
+                .replace(/[•●▪]/g, '*')
+                .replace(/[—–]/g, '-')
+                .replace(/[‘’]/g, "'")
+                .replace(/[“”]/g, '"')
+                .replace(/[^\x20-\x7E]/g, ' ');
               const ly = ph - el.y - (el.fontSize || 16) - li * ((el.fontSize || 16) * 1.3);
               page.drawText(safeLine, {
                 x: el.x,
@@ -1096,14 +1113,14 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                 const bgPx = sampleCtx.getImageData(sx, sy, 1, 1).data;
                 bgColor = rgbToHex(bgPx[0], bgPx[1], bgPx[2]);
 
-                // Sample inside box to find highest-contrast text color
+                // Sample central band every pixel to find true ink color even on thin fonts
                 const bx = Math.max(0, Math.round(l.x * sampleScaleX));
-                const by = Math.max(0, Math.round(l.y * sampleScaleY));
+                const by = Math.max(0, Math.round((l.y + l.h * 0.25) * sampleScaleY));
                 const bw = Math.max(1, Math.min(sampleCtx.canvas.width - bx, Math.round(l.w * sampleScaleX)));
-                const bh = Math.max(1, Math.min(sampleCtx.canvas.height - by, Math.round(l.h * sampleScaleY)));
+                const bh = Math.max(1, Math.min(sampleCtx.canvas.height - by, Math.round(l.h * 0.5 * sampleScaleY)));
                 const boxData = sampleCtx.getImageData(bx, by, bw, bh).data;
-                let maxDist = 0;
-                for (let p = 0; p < boxData.length; p += 16) {
+                let maxDist = 20;
+                for (let p = 0; p < boxData.length; p += 4) {
                   const dist = Math.abs(boxData[p] - bgPx[0]) + Math.abs(boxData[p + 1] - bgPx[1]) + Math.abs(boxData[p + 2] - bgPx[2]);
                   if (dist > maxDist) {
                     maxDist = dist;
@@ -1117,10 +1134,10 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
               id: `magic_${Date.now()}_${i}`,
               pageIdx: currentPageIdx,
               type: 'text',
-              x: Math.max(0, l.x - 2),
-              y: Math.max(0, l.y - 2),
-              w: Math.min(page.width - Math.max(0, l.x - 2), l.w + 14),
-              h: l.h + 4,
+              x: Math.max(0, l.x - 3),
+              y: Math.max(0, l.y - 3),
+              w: Math.min(page.width - Math.max(0, l.x - 3), l.w + 18),
+              h: l.h + 6,
               text: l.text,
               fontFamily: 'Helvetica',
               fontSize: l.fontSize,
@@ -1197,8 +1214,10 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
     canvas.height = page.height * 2;
     const ctx = canvas.getContext('2d');
     ctx.scale(2, 2);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, page.width, page.height);
+    if (page.bgColor !== 'transparent' || fmt === 'jpg') {
+      ctx.fillStyle = page.bgColor && page.bgColor !== 'transparent' ? page.bgColor : '#ffffff';
+      ctx.fillRect(0, 0, page.width, page.height);
+    }
 
     if (page.bgDataUrl) {
       await new Promise((res) => {
@@ -1348,8 +1367,8 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
               <button className="btn btn-secondary" onClick={() => editorUploadRef.current.click()} style={{ padding: '7px 12px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <FiUploadCloud /> Open PDF / Img / TXT / CSV
               </button>
-              <button className="btn btn-secondary" onClick={() => setDocPages(p => [...p, { width: 595, height: 842, bgDataUrl: null, bgType: 'blank' }])} style={{ padding: '7px 10px', fontSize: '12px' }}>
-                + Blank Page
+              <button className="btn btn-secondary" onClick={() => setShowBlankModal(true)} style={{ padding: '7px 10px', fontSize: '12px' }}>
+                + Custom Blank Page
               </button>
               <button
                 className="btn btn-primary"
@@ -1444,7 +1463,9 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                   position: 'relative',
                   width: currentPage.width * zoom,
                   height: currentPage.height * zoom,
-                  background: '#ffffff',
+                  background: currentPage.bgColor === 'transparent'
+                    ? 'repeating-conic-gradient(#cbd5e1 0% 25%, #f8fafc 0% 50%) 50% / 16px 16px'
+                    : (currentPage.bgColor || '#ffffff'),
                   boxShadow: '0 20px 50px rgba(0,0,0,0.5)',
                   cursor: editorTool === 'select' ? 'default' : 'crosshair',
                   userSelect: 'none',
@@ -2051,6 +2072,141 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ─── Custom Blank Page Modal (Photoshop-style) ────────────────────── */}
+      {showBlankModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div className="glass-panel" style={{ width: '100%', maxWidth: '480px', padding: '24px', borderRadius: '20px', border: '1px solid var(--border-color)', background: 'var(--bg-card)' }}>
+            <h3 style={{ margin: '0 0 14px 0', fontSize: '18px', fontWeight: '800' }}>New Custom Blank Page / Canvas</h3>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '5px' }}>Document Preset</label>
+                <select
+                  value={blankCfg.preset}
+                  onChange={(e) => {
+                    const p = e.target.value;
+                    const map = {
+                      'a4-portrait': [595, 842],
+                      'a4-landscape': [842, 595],
+                      'us-letter': [612, 792],
+                      'ig-square': [1080, 1080],
+                      'ig-story': [1080, 1920],
+                      'yt-hd': [1280, 720],
+                      'biz-card': [1050, 600]
+                    };
+                    if (map[p]) {
+                      setBlankCfg(c => ({ ...c, preset: p, width: map[p][0], height: map[p][1] }));
+                    } else {
+                      setBlankCfg(c => ({ ...c, preset: 'custom' }));
+                    }
+                  }}
+                  style={{ width: '100%' }}
+                >
+                  <option value="a4-portrait">A4 Portrait (595 × 842)</option>
+                  <option value="a4-landscape">A4 Landscape (842 × 595)</option>
+                  <option value="us-letter">US Letter (612 × 792)</option>
+                  <option value="ig-square">Instagram Post 1:1 (1080 × 1080)</option>
+                  <option value="ig-story">Reels / Story 9:16 (1080 × 1920)</option>
+                  <option value="yt-hd">YouTube / HD 16:9 (1280 × 720)</option>
+                  <option value="biz-card">Business Card (1050 × 600)</option>
+                  <option value="custom">Custom Dimensions</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '8px', alignItems: 'end' }}>
+                <div>
+                  <label style={{ fontSize: '11.5px', fontWeight: '700', display: 'block', marginBottom: '4px' }}>Width (px/pt)</label>
+                  <input type="number" min="100" max="4000" value={blankCfg.width} onChange={e => setBlankCfg(c => ({ ...c, preset: 'custom', width: Math.max(100, Number(e.target.value)) }))} style={{ width: '100%' }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: '11.5px', fontWeight: '700', display: 'block', marginBottom: '4px' }}>Height (px/pt)</label>
+                  <input type="number" min="100" max="4000" value={blankCfg.height} onChange={e => setBlankCfg(c => ({ ...c, preset: 'custom', height: Math.max(100, Number(e.target.value)) }))} style={{ width: '100%' }} />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setBlankCfg(c => ({ ...c, width: c.height, height: c.width }))}
+                  style={{ padding: '9px 12px', fontSize: '12px' }}
+                  title="Swap Portrait / Landscape"
+                >
+                  ⇄ Flip
+                </button>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '6px' }}>Background Contents</label>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  {[
+                    { label: 'White', val: '#ffffff' },
+                    { label: 'Dark', val: '#0f172a' },
+                    { label: 'Transparent', val: 'transparent' }
+                  ].map(bg => (
+                    <button
+                      key={bg.val}
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setBlankCfg(c => ({ ...c, bgColor: bg.val }))}
+                      style={{
+                        padding: '6px 12px', fontSize: '12px',
+                        borderColor: blankCfg.bgColor === bg.val ? 'var(--accent-color)' : undefined,
+                        background: blankCfg.bgColor === bg.val ? 'rgba(6, 182, 212, 0.16)' : undefined
+                      }}
+                    >
+                      {bg.label}
+                    </button>
+                  ))}
+                  <input
+                    type="color"
+                    value={blankCfg.bgColor === 'transparent' ? '#ffffff' : blankCfg.bgColor}
+                    onChange={e => setBlankCfg(c => ({ ...c, bgColor: e.target.value }))}
+                    title="Custom Background Color"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '6px' }}>Action</label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button type="button" className="btn btn-secondary" onClick={() => setBlankCfg(c => ({ ...c, mode: 'add' }))} style={{ flex: 1, fontSize: '12px', borderColor: blankCfg.mode === 'add' ? 'var(--accent-color)' : undefined }}>
+                    + Add New Page
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={() => setBlankCfg(c => ({ ...c, mode: 'replace' }))} style={{ flex: 1, fontSize: '12px', borderColor: blankCfg.mode === 'replace' ? 'var(--accent-color)' : undefined }}>
+                    New Blank Document
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', marginTop: '18px', justifyContent: 'flex-end' }}>
+              <button className="btn btn-secondary" onClick={() => setShowBlankModal(false)}>Cancel</button>
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  const newPage = { width: blankCfg.width, height: blankCfg.height, bgDataUrl: null, bgType: 'blank', bgColor: blankCfg.bgColor };
+                  if (blankCfg.mode === 'replace') {
+                    setEditorPdfBytes(null);
+                    setElements([]);
+                    setSelectedId(null);
+                    setDocPages([newPage]);
+                    setCurrentPageIdx(0);
+                  } else {
+                    setDocPages(prev => {
+                      const next = [...prev, newPage];
+                      setCurrentPageIdx(next.length - 1);
+                      return next;
+                    });
+                  }
+                  setShowBlankModal(false);
+                  if (addToast) addToast(`Created ${blankCfg.width}×${blankCfg.height} canvas!`, 'success');
+                }}
+              >
+                Create Canvas
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
