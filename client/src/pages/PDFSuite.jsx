@@ -10,7 +10,7 @@ import {
   FiArrowUp, FiArrowDown, FiCopy, FiPaperclip, FiCrop, FiDroplet,
   FiBold, FiItalic, FiUnderline, FiSliders, FiGrid, FiCheckSquare,
   FiSettings, FiAlignLeft, FiAlignCenter, FiAlignRight, FiAlignJustify,
-  FiRotateCcw, FiHelpCircle
+  FiRotateCcw, FiHelpCircle, FiDelete, FiZap, FiTarget
 } from 'react-icons/fi';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -138,9 +138,13 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
   const [pageNumbersCfg, setPageNumbersCfg] = useState({ enabled: false, position: 'bottom-center', prefix: 'Page ' });
   const [cropCfg, setCropCfg] = useState({ top: 0, right: 0, bottom: 0, left: 0 });
 
-  // Brush / Drawing defaults
+  // Brush / Drawing / Eraser / Retouch defaults
   const [drawColor, setDrawColor] = useState('#06b6d4');
   const [drawSize, setDrawSize] = useState(3);
+  const [retouchSize, setRetouchSize] = useState(18);
+  const [eraserColor, setEraserColor] = useState('auto');
+  const [spotBox, setSpotBox] = useState(null);
+  const [brushCursor, setBrushCursor] = useState(null);
 
   // Signature & Custom Blank Page modal state
   const [showSignModal, setShowSignModal] = useState(false);
@@ -716,8 +720,8 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
     if (addToast) addToast(`Attached ${f.name} to PDF`, 'success');
   };
 
-  const pushHistory = (snapshot = elements) => {
-    setHistoryPast(prev => [...prev.slice(-29), snapshot]);
+  const pushHistory = (els = elements, pages = docPages) => {
+    setHistoryPast(prev => [...prev.slice(-29), { elements: els, docPages: pages }]);
     setHistoryFuture([]);
   };
 
@@ -725,8 +729,13 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
     setHistoryPast(prev => {
       if (prev.length === 0) return prev;
       const previous = prev[prev.length - 1];
-      setHistoryFuture(f => [elements, ...f.slice(0, 29)]);
-      setElements(previous);
+      setHistoryFuture(f => [{ elements, docPages }, ...f.slice(0, 29)]);
+      if (Array.isArray(previous)) {
+        setElements(previous);
+      } else {
+        setElements(previous.elements);
+        setDocPages(previous.docPages);
+      }
       return prev.slice(0, -1);
     });
   };
@@ -735,8 +744,13 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
     setHistoryFuture(prev => {
       if (prev.length === 0) return prev;
       const next = prev[0];
-      setHistoryPast(p => [...p.slice(-29), elements]);
-      setElements(next);
+      setHistoryPast(p => [...p.slice(-29), { elements, docPages }]);
+      if (Array.isArray(next)) {
+        setElements(next);
+      } else {
+        setElements(next.elements);
+        setDocPages(next.docPages);
+      }
       return prev.slice(1);
     });
   };
@@ -829,6 +843,9 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
         b: 'draw',
         p: 'draw',
         h: 'highlight',
+        e: 'eraser',
+        u: 'retouch',
+        j: 'spot-hide',
         x: 'redact',
         f: 'form-text',
         k: 'form-check'
@@ -892,15 +909,155 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
     };
   };
 
+  // Apply Eraser, Retouch (Heal), or Spot Hider directly onto the page background
+  const applyBgCleanOp = async (op, payload) => {
+    const page = docPages[currentPageIdx];
+    if (!page) return;
+    pushHistory(elements, docPages);
+
+    const canvas = document.createElement('canvas');
+    let sx = 1;
+    let sy = 1;
+
+    if (page.bgDataUrl) {
+      await new Promise((res) => {
+        const img = new Image();
+        img.onload = () => {
+          canvas.width = img.width;
+          canvas.height = img.height;
+          sx = img.width / page.width;
+          sy = img.height / page.height;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0);
+          res();
+        };
+        img.onerror = res;
+        img.src = page.bgDataUrl;
+      });
+    } else {
+      canvas.width = page.width * 2;
+      canvas.height = page.height * 2;
+      sx = 2;
+      sy = 2;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (page.bgColor && page.bgColor !== 'transparent') {
+        ctx.fillStyle = page.bgColor;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const cw = canvas.width;
+    const ch = canvas.height;
+
+    const sampleMedianRing = (cx, cy, rx, ry) => {
+      const samples = [];
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * Math.PI * 2;
+        const px = Math.max(0, Math.min(cw - 1, Math.round(cx + Math.cos(ang) * rx)));
+        const py = Math.max(0, Math.min(ch - 1, Math.round(cy + Math.sin(ang) * ry)));
+        const d = ctx.getImageData(px, py, 1, 1).data;
+        samples.push({ r: d[0], g: d[1], b: d[2], a: d[3], lum: d[0] * 0.299 + d[1] * 0.587 + d[2] * 0.114 });
+      }
+      samples.sort((a, b) => a.lum - b.lum);
+      return samples[Math.floor(samples.length * 0.55)] || { r: 255, g: 255, b: 255, a: 255 };
+    };
+
+    if (op === 'eraser') {
+      const pts = payload.points || [];
+      if (pts.length === 0) return;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = retouchSize * sx;
+      if (eraserColor === 'auto' && page.bgColor === 'transparent') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+        ctx.fillStyle = 'rgba(0,0,0,1)';
+      } else {
+        const col = eraserColor === 'auto' ? (page.bgColor && page.bgColor !== 'transparent' ? page.bgColor : '#ffffff') : eraserColor;
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+      }
+      if (pts.length === 1) {
+        ctx.beginPath();
+        ctx.arc(pts[0].x * sx, pts[0].y * sy, (retouchSize * sx) / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x * sx, pts[0].y * sy);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * sx, pts[i].y * sy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (op === 'retouch') {
+      const pts = payload.points || [];
+      const radius = (retouchSize * sx) / 2;
+      let lastX = -9999;
+      let lastY = -9999;
+      for (const pt of pts) {
+        const px = pt.x * sx;
+        const py = pt.y * sy;
+        if (Math.hypot(px - lastX, py - lastY) < Math.max(2, radius * 0.35)) continue;
+        lastX = px;
+        lastY = py;
+        const ring = sampleMedianRing(px, py, radius + 3 * sx, radius + 3 * sy);
+        const grad = ctx.createRadialGradient(px, py, radius * 0.25, px, py, radius);
+        grad.addColorStop(0, `rgba(${ring.r},${ring.g},${ring.b},0.96)`);
+        grad.addColorStop(0.75, `rgba(${ring.r},${ring.g},${ring.b},0.85)`);
+        grad.addColorStop(1, `rgba(${ring.r},${ring.g},${ring.b},0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (op === 'spot-hide') {
+      const { x, y, w, h } = payload;
+      if (w < 4 && h < 4) {
+        // Single-click spot heal
+        const cx = x * sx;
+        const cy = y * sy;
+        const r = (retouchSize * sx) / 2;
+        const ring = sampleMedianRing(cx, cy, r + 4 * sx, r + 4 * sy);
+        const grad = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r);
+        grad.addColorStop(0, `rgba(${ring.r},${ring.g},${ring.b},1)`);
+        grad.addColorStop(1, `rgba(${ring.r},${ring.g},${ring.b},0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        const bx = x * sx;
+        const by = y * sy;
+        const bw = w * sx;
+        const bh = h * sy;
+        const ring = sampleMedianRing(bx + bw / 2, by + bh / 2, bw / 2 + 4 * sx, bh / 2 + 4 * sy);
+        ctx.save();
+        ctx.filter = 'blur(1px)';
+        ctx.fillStyle = `rgb(${ring.r},${ring.g},${ring.b})`;
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.restore();
+      }
+    }
+
+    const updatedUrl = canvas.toDataURL('image/png');
+    setDocPages(prev => prev.map((pg, idx) => idx === currentPageIdx ? { ...pg, bgDataUrl: updatedUrl, magicCleaned: true } : pg));
+  };
+
   const handleStageMouseDown = (e) => {
     if (e.target === stageRef.current || e.target.dataset.bg === '1') {
       setSelectedId(null);
     }
     const { x, y } = getStageCoords(e);
 
-    if (editorTool === 'draw' || editorTool === 'highlight') {
+    if (editorTool === 'draw' || editorTool === 'highlight' || editorTool === 'eraser' || editorTool === 'retouch') {
       drawPathRef.current = [{ x, y }];
       setLiveDrawPoints([{ x, y }]);
+      return;
+    }
+
+    if (editorTool === 'spot-hide') {
+      setSpotBox({ startX: x, startY: y, x, y, w: 0, h: 0 });
       return;
     }
 
@@ -927,8 +1084,25 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
   };
 
   const handleStageMouseMove = (e) => {
+    const pt = getStageCoords(e);
+    if (['eraser', 'retouch', 'spot-hide'].includes(editorTool)) {
+      setBrushCursor(pt);
+    } else if (brushCursor) {
+      setBrushCursor(null);
+    }
+
+    if (spotBox) {
+      setSpotBox(sb => sb ? {
+        ...sb,
+        x: Math.min(sb.startX, pt.x),
+        y: Math.min(sb.startY, pt.y),
+        w: Math.abs(pt.x - sb.startX),
+        h: Math.abs(pt.y - sb.startY)
+      } : null);
+      return;
+    }
+
     if (drawPathRef.current) {
-      const pt = getStageCoords(e);
       drawPathRef.current.push(pt);
       setLiveDrawPoints([...drawPathRef.current]);
       return;
@@ -963,6 +1137,21 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
   };
 
   const handleStageMouseUp = () => {
+    if (spotBox) {
+      const box = { ...spotBox };
+      setSpotBox(null);
+      applyBgCleanOp('spot-hide', box);
+      return;
+    }
+
+    if (drawPathRef.current && (editorTool === 'eraser' || editorTool === 'retouch')) {
+      const pts = [...drawPathRef.current];
+      drawPathRef.current = null;
+      setLiveDrawPoints(null);
+      applyBgCleanOp(editorTool, { points: pts });
+      return;
+    }
+
     if (drawPathRef.current && drawPathRef.current.length > 1) {
       const pts = drawPathRef.current;
       const xs = pts.map(p => p.x);
@@ -1747,6 +1936,9 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                 { id: 'line', label: 'Line', key: 'L', icon: FiScissors },
                 { id: 'draw', label: 'Draw', key: 'B', icon: FiEdit3 },
                 { id: 'highlight', label: 'Annotate', key: 'H', icon: FiDroplet },
+                { id: 'eraser', label: 'Eraser', key: 'E', icon: FiDelete },
+                { id: 'retouch', label: 'Retouch', key: 'U', icon: FiZap },
+                { id: 'spot-hide', label: 'SpotHide', key: 'J', icon: FiTarget },
                 { id: 'redact', label: 'Redact', key: 'X', icon: FiEyeOff },
                 { id: 'form-text', label: 'Form', key: 'F', icon: FiFileText },
                 { id: 'form-check', label: 'Check', key: 'K', icon: FiCheckSquare }
@@ -1797,6 +1989,7 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                 onMouseDown={handleStageMouseDown}
                 onMouseMove={handleStageMouseMove}
                 onMouseUp={handleStageMouseUp}
+                onMouseLeave={() => setBrushCursor(null)}
                 style={{
                   position: 'relative',
                   width: currentPage.width * zoom,
@@ -1910,6 +2103,7 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                           ? 'rgba(6,182,212,0.06)'
                           : undefined,
                         cursor: editorTool === 'select' ? 'move' : 'inherit',
+                        pointerEvents: ['eraser', 'retouch', 'spot-hide', 'draw', 'highlight'].includes(editorTool) ? 'none' : 'auto',
                         transition: 'outline 0.08s ease, box-shadow 0.08s ease'
                       }}
                     >
@@ -2047,23 +2241,59 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
 
                 {/* Live Freehand Stroke Preview */}
                 {liveDrawPoints && liveDrawPoints.length > 1 && (
-                  <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} viewBox={`0 0 ${currentPage.width} ${currentPage.height}`}>
+                  <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 35 }} viewBox={`0 0 ${currentPage.width} ${currentPage.height}`}>
                     <polyline
                       fill="none"
-                      stroke={drawColor}
-                      strokeWidth={editorTool === 'highlight' ? Math.max(12, drawSize * 3) : drawSize}
-                      strokeOpacity={editorTool === 'highlight' ? 0.35 : 1}
+                      stroke={editorTool === 'eraser' ? '#f43f5e' : editorTool === 'retouch' ? '#a855f7' : drawColor}
+                      strokeWidth={editorTool === 'highlight' ? Math.max(12, drawSize * 3) : (editorTool === 'eraser' || editorTool === 'retouch') ? retouchSize : drawSize}
+                      strokeOpacity={editorTool === 'highlight' ? 0.35 : (editorTool === 'eraser' || editorTool === 'retouch') ? 0.45 : 1}
                       strokeLinecap="round"
+                      strokeLinejoin="round"
                       points={liveDrawPoints.map(p => `${p.x},${p.y}`).join(' ')}
                     />
                   </svg>
+                )}
+
+                {/* Spot Hider Drag Box Preview */}
+                {spotBox && spotBox.w > 2 && spotBox.h > 2 && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: spotBox.x * zoom,
+                      top: spotBox.y * zoom,
+                      width: spotBox.w * zoom,
+                      height: spotBox.h * zoom,
+                      border: '2px dashed #10b981',
+                      background: 'rgba(16,185,129,0.18)',
+                      pointerEvents: 'none',
+                      zIndex: 36
+                    }}
+                  />
+                )}
+
+                {/* Live Eraser / Retouch / Spot Brush Cursor */}
+                {brushCursor && ['eraser', 'retouch', 'spot-hide'].includes(editorTool) && !spotBox?.w && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: (brushCursor.x - retouchSize / 2) * zoom,
+                      top: (brushCursor.y - retouchSize / 2) * zoom,
+                      width: retouchSize * zoom,
+                      height: retouchSize * zoom,
+                      borderRadius: '50%',
+                      border: `2px solid ${editorTool === 'eraser' ? '#f43f5e' : editorTool === 'retouch' ? '#a855f7' : '#10b981'}`,
+                      background: 'rgba(255,255,255,0.15)',
+                      pointerEvents: 'none',
+                      zIndex: 40
+                    }}
+                  />
                 )}
               </div>
             </div>
 
             {/* Right Properties, Effects, Watermark/PageNumbers/Crop & Layers Panel */}
             <div style={{ borderLeft: '1px solid var(--border-color)', padding: '14px', overflowY: 'auto', maxHeight: '700px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {/* Brush / Draw Controls */}
+              {/* Brush / Draw / Eraser / Retouch / Spot Hider Controls */}
               {(editorTool === 'draw' || editorTool === 'highlight') && (
                 <div style={{ padding: '10px', borderRadius: '10px', background: 'var(--bg-grid)', border: '1px solid var(--border-color)' }}>
                   <div style={{ fontSize: '12px', fontWeight: '800', marginBottom: '8px' }}>Brush / Highlighter</div>
@@ -2073,6 +2303,38 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                     <span style={{ fontSize: '11px' }}>Size: {drawSize}px</span>
                   </div>
                   <input type="range" min="1" max="24" value={drawSize} onChange={e => setDrawSize(Number(e.target.value))} style={{ width: '100%' }} />
+                </div>
+              )}
+
+              {['eraser', 'retouch', 'spot-hide'].includes(editorTool) && (
+                <div style={{ padding: '10px', borderRadius: '10px', background: 'var(--bg-grid)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: '800' }}>
+                    {editorTool === 'eraser' ? 'Eraser Tool (E)' : editorTool === 'retouch' ? 'Retouch / Heal Brush (U)' : 'Spot Hider / Patch (J)'}
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                    {editorTool === 'eraser'
+                      ? 'Brush over stray marks or text remnants to erase them cleanly.'
+                      : editorTool === 'retouch'
+                        ? 'Brush over blemishes or remnants to blend smoothly with surrounding pixels.'
+                        : 'Click a spot or drag a box over leftover text/artifacts to hide seamlessly.'}
+                  </div>
+                  <div style={{ fontSize: '11px' }}>Brush / Spot Size: {retouchSize}px</div>
+                  <input type="range" min="4" max="70" value={retouchSize} onChange={e => setRetouchSize(Number(e.target.value))} style={{ width: '100%' }} />
+                  {editorTool === 'eraser' && (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '11px' }}>
+                      <span>Erase Fill:</span>
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        <button
+                          className="btn btn-secondary"
+                          onClick={() => setEraserColor('auto')}
+                          style={{ fontSize: '10px', padding: '2px 7px', borderColor: eraserColor === 'auto' ? 'var(--accent-color)' : undefined }}
+                        >
+                          Auto
+                        </button>
+                        <input type="color" value={eraserColor === 'auto' ? '#ffffff' : eraserColor} onChange={e => setEraserColor(e.target.value)} />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2587,6 +2849,9 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                 ['L', 'Line Tool'],
                 ['B / P', 'Brush / Draw Tool'],
                 ['H', 'Highlight / Annotate'],
+                ['E', 'Eraser Tool'],
+                ['U', 'Retouch / Heal Brush'],
+                ['J', 'Spot Hider / Patch'],
                 ['X', 'Redact Tool'],
                 ['F / K', 'Form Input / Check'],
                 ['Enter', 'Inline Edit Selected Text'],
