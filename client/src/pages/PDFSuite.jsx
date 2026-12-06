@@ -1257,33 +1257,41 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
     if (addToast) addToast(`Exported page as ${fmt.toUpperCase()}`, 'success');
   };
 
+  const [isDragging, setIsDragging] = useState(false);
+
   const selectedEl = elements.find(e => e.id === selectedId);
   const currentPage = docPages[currentPageIdx] || docPages[0];
   const currentPageElements = elements.filter(e => e.pageIdx === currentPageIdx);
+  const currentSubLabel = (TOOLS_BY_CATEGORY[category] || []).find(t => t.id === activeSubTool)?.label || activeSubTool;
 
   return (
-    <div className="container animate-fade-in" style={{ padding: '24px 0 60px 0' }}>
+    <div className="container animate-fade-in pdf-suite-root" style={{ padding: '28px 0 60px 0' }}>
       {/* Top Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button
-            onClick={() => { setView('dashboard'); setActiveTool(null); }}
-            className="btn btn-secondary"
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 14px' }}
-          >
-            <FiArrowLeft /> Back
-          </button>
-          <div>
-            <h1 style={{ fontSize: '22px', fontWeight: '800', margin: 0 }}>PDF Suite & Document Studio</h1>
-            <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>
-              Organize, Optimize, Convert, Edit (PDF, Image, Text, CSV), Sign, Secure & AI Intelligence
-            </p>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '22px', flexWrap: 'wrap', gap: '14px' }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+            <span className="badge" style={{ fontSize: '10.5px', padding: '3px 9px' }}>ALL-IN-ONE PDF STUDIO</span>
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>100% Free • No Watermark</span>
           </div>
+          <h1 style={{ fontSize: '26px', fontWeight: '800', margin: 0, letterSpacing: '-0.4px' }}>PDF Suite & Document Studio</h1>
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
+            Organize, Optimize, Convert, Edit (PDF, Image, Text, CSV), Sign, Secure & AI Intelligence
+          </p>
         </div>
+        <button
+          onClick={() => { setView('dashboard'); setActiveTool(null); }}
+          className="btn btn-secondary"
+          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', fontSize: '13px' }}
+        >
+          <FiArrowLeft size={14} /> Back to Dashboard
+        </button>
       </div>
 
       {/* Category Tabs */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
+      <div style={{
+        display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px',
+        padding: '8px', borderRadius: '16px', background: 'var(--bg-grid)', border: '1px solid var(--border-color)'
+      }}>
         {CATEGORIES.map(cat => {
           const Icon = cat.icon;
           const active = category === cat.id;
@@ -1293,10 +1301,12 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
               onClick={() => handleCategorySwitch(cat.id)}
               style={{
                 display: 'flex', alignItems: 'center', gap: '7px',
-                padding: '9px 15px', borderRadius: '12px', fontSize: '13px', fontWeight: '700',
-                border: active ? '1px solid var(--accent-color)' : '1px solid var(--border-color)',
-                background: active ? 'var(--primary-gradient)' : 'var(--bg-card)',
-                color: active ? '#fff' : 'var(--text-main)', cursor: 'pointer'
+                padding: '9px 14px', borderRadius: '11px', fontSize: '13px', fontWeight: '700',
+                border: active ? '1px solid var(--accent-color)' : '1px solid transparent',
+                background: active ? 'var(--primary-gradient)' : 'transparent',
+                color: active ? '#fff' : 'var(--text-muted)', cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                boxShadow: active ? '0 4px 14px rgba(6, 182, 212, 0.28)' : 'none'
               }}
             >
               <Icon size={15} /> {cat.label}
@@ -1765,9 +1775,22 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
           {/* File Dropzone */}
           <div
             onClick={() => fileInputRef.current.click()}
+            onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragging(false);
+              if (e.dataTransfer?.files?.length) handleFilesSelected(e.dataTransfer.files);
+            }}
             style={{
-              padding: '32px 16px', border: '2px dashed var(--border-color)', borderRadius: '16px',
-              textAlign: 'center', cursor: 'pointer', marginBottom: '20px', background: 'var(--bg-grid)'
+              padding: '36px 20px',
+              border: isDragging ? '2px dashed var(--accent-color)' : '2px dashed var(--border-color)',
+              borderRadius: '16px',
+              textAlign: 'center',
+              cursor: 'pointer',
+              marginBottom: '20px',
+              background: isDragging ? 'rgba(6, 182, 212, 0.08)' : 'var(--bg-grid)',
+              transition: 'all 0.2s ease'
             }}
           >
             <input
@@ -1786,9 +1809,14 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
               style={{ display: 'none' }}
               onChange={(e) => { handleFilesSelected(e.target.files); e.target.value = ''; }}
             />
-            <FiUploadCloud size={34} style={{ color: 'var(--accent-color)', marginBottom: '8px' }} />
-            <div style={{ fontSize: '14px', fontWeight: '700' }}>
-              {files.length > 0 ? `${files.length} file(s) selected: ${files.map(f => f.name).join(', ')}` : 'Click to select file(s)'}
+            <FiUploadCloud size={38} style={{ color: 'var(--accent-color)', marginBottom: '10px' }} />
+            <div style={{ fontSize: '14.5px', fontWeight: '700' }}>
+              {files.length > 0 ? `${files.length} file(s) selected: ${files.map(f => f.name).join(', ')}` : 'Drag & drop file(s) here, or click to browse'}
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>
+              {['merge', 'organize-pages'].includes(activeSubTool)
+                ? 'Supports multiple PDF, JPG, PNG, and WebP files'
+                : 'Processed securely with zero watermarks'}
             </div>
           </div>
 
@@ -1983,7 +2011,7 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
             onClick={runStandardTool}
             style={{ width: '100%', height: '48px', fontSize: '15px', fontWeight: '700' }}
           >
-            {status === 'processing' ? 'Processing...' : 'Run Tool →'}
+            {status === 'processing' ? 'Processing...' : `${currentSubLabel} →`}
           </button>
 
           {/* Error Display */}
@@ -2059,6 +2087,29 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
           </div>
         </div>
       )}
+      <style>{`
+        .pdf-suite-root input:not([type="checkbox"]):not([type="range"]):not([type="color"]),
+        .pdf-suite-root select,
+        .pdf-suite-root textarea {
+          background: var(--bg-grid);
+          color: var(--text-main);
+          border: 1px solid var(--border-color);
+          border-radius: 10px;
+          padding: 9px 12px;
+          outline: none;
+          font-family: inherit;
+        }
+        .pdf-suite-root input:focus,
+        .pdf-suite-root select:focus,
+        .pdf-suite-root textarea:focus {
+          border-color: var(--accent-color);
+        }
+        @media (max-width: 960px) {
+          .studio-grid {
+            grid-template-columns: 1fr !important;
+          }
+        }
+      `}</style>
     </div>
   );
 }
