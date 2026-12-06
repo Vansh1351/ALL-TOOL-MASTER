@@ -281,6 +281,19 @@ export const TOOLS_DATA = [
     ]
   },
   {
+    id: 'parallax-video-maker',
+    title: '3D Parallax Effect Video Maker',
+    desc: 'Create smooth 3D parallax motion videos from JPG, PNG images and MP4/MOV clips.',
+    icon: FiLayers,
+    color: '#06b6d4',
+    category: 'Utility',
+    routes: ['/utility/parallax-video-maker', '/convert/image-to-parallax-video', '/utility/3d-parallax-maker'],
+    keywords: [
+      'parallax video maker', '3d parallax effect', 'image to parallax video', 'photo to 3d video',
+      'parallax effect generator online', '2.5d photo animation', 'png to parallax video', 'jpg to parallax mp4'
+    ]
+  },
+  {
     id: 'vocal-remover',
     title: 'Audio Vocal Remover & Karaoke Maker',
     desc: 'Split any song into isolated Acapella vocals and clean Instrumental karaoke audio tracks.',

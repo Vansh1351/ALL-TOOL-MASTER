@@ -2000,6 +2000,16 @@ Twitter (X) is the epicenter of breaking news, sports highlights, and viral meme
   '/downloader/twitter-video': {
     title: 'Download Twitter Videos Free HD | All Tool Master',
     description: 'Online tool to convert and download video tweets into high quality MP4 files.'
+  },
+  'parallax-video-maker': {
+    title: '3D Parallax Effect Video Maker Online Free — Images & Video to MP4 | All Tool Master',
+    description: 'Turn JPG, PNG, WebP images and MP4/MOV clips into smooth 3D parallax motion videos with depth layers, camera presets, particles, and HD MP4/WebM export.',
+    h1: '3D Parallax Effect Video Maker',
+    faqs: [
+      { question: 'Can I make a 3D parallax video from a single photo?', answer: 'Yes! Upload any JPG or PNG photo and click Auto-Split Into 2-Plane 3D Parallax to generate a blurred background depth plane and a sharp foreground plane automatically.' },
+      { question: 'Can I combine multiple PNG images and MP4 videos?', answer: 'Yes. Stack as many transparent PNGs, background photos, video clips, and floating text layers as you want, each with its own parallax depth speed.' },
+      { question: 'What video formats can I export?', answer: 'You can export instantly as WebM in your browser or export universal HD MP4 ready for YouTube, Instagram Reels, and TikTok.' }
+    ]
   }
 
 };

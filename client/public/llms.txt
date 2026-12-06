@@ -29,6 +29,7 @@
 - Free YouTube Thumbnail Maker: https://alltoolmaster.me/utility/thumbnail-maker
 - Free QR Code Generator & Scanner: https://alltoolmaster.me/utility/qr-code-generator
 - PDF Suite (Merge, Split & Protect): https://alltoolmaster.me/utility/pdf-suite
+- 3D Parallax Effect Video Maker: https://alltoolmaster.me/utility/parallax-video-maker
 
 ### 4. AI Tools (16 Tools)
 - AI Subtitle & Caption Generator (.SRT / .VTT): https://alltoolmaster.me/ai-notes/subtitle-generator

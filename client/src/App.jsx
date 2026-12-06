@@ -28,6 +28,7 @@ const QRCodeGenerator = React.lazy(() => import('./pages/QRCodeGenerator'));
 const BusinessCardMaker = React.lazy(() => import('./pages/BusinessCardMaker'));
 const ThumbnailMaker = React.lazy(() => import('./pages/ThumbnailMaker'));
 const PDFSuite = React.lazy(() => import('./pages/PDFSuite'));
+const ParallaxMaker = React.lazy(() => import('./pages/ParallaxMaker'));
 const DealsPage = React.lazy(() => import('./pages/DealsPage'));
 
 // New Page Modules
@@ -1600,6 +1601,8 @@ export default function App() {
               <ThumbnailMaker tool={activeTool} setView={setView} setActiveTool={setActiveTool} navigate={navigate} addToast={addToast} />
             ) : activeTool.id === 'pdf-suite' ? (
               <PDFSuite tool={activeTool} setView={setView} setActiveTool={setActiveTool} addToHistory={addToHistory} navigate={navigate} addToast={addToast} incrementConversion={incrementConversion} />
+            ) : activeTool.id === 'parallax-video-maker' ? (
+              <ParallaxMaker tool={activeTool} setView={setView} setActiveTool={setActiveTool} addToHistory={addToHistory} addToast={addToast} incrementConversion={incrementConversion} />
             ) : (
               <ToolPage 
                 tool={activeTool} 
