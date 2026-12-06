@@ -5,7 +5,7 @@ import {
   FiBookOpen, FiClock, FiSettings, FiVolume2,
   FiStar, FiBriefcase, FiPenTool, FiScissors,
   FiSliders, FiEdit3, FiGrid, FiCamera, FiCommand,
-  FiInstagram, FiTwitter, FiShare2
+  FiInstagram, FiTwitter, FiShare2, FiLayers
 } from 'react-icons/fi';
 
 export const TOOLS_DATA = [
