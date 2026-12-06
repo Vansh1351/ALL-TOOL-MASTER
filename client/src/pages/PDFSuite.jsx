@@ -8,7 +8,8 @@ import {
   FiZoomIn, FiZoomOut, FiLock, FiUnlock, FiFileText, FiScissors,
   FiMinimize2, FiCpu, FiCheckCircle, FiAlertCircle, FiEye, FiEyeOff,
   FiArrowUp, FiArrowDown, FiCopy, FiPaperclip, FiCrop, FiDroplet,
-  FiBold, FiItalic, FiUnderline, FiSliders, FiGrid, FiCheckSquare
+  FiBold, FiItalic, FiUnderline, FiSliders, FiGrid, FiCheckSquare,
+  FiSettings, FiAlignLeft, FiAlignCenter, FiAlignRight, FiAlignJustify
 } from 'react-icons/fi';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -151,6 +152,26 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
     bgColor: '#ffffff',
     mode: 'add' // add | replace
   });
+
+  const [showPrefsModal, setShowPrefsModal] = useState(false);
+  const [studioPrefs, setStudioPrefs] = useState(() => {
+    try {
+      const saved = localStorage.getItem('pdf_studio_prefs');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return {
+      showGrid: false,
+      snapToGrid: false,
+      gridSize: 20,
+      showGuides: false,
+      marginPx: 36,
+      defaultFont: 'Helvetica'
+    };
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('pdf_studio_prefs', JSON.stringify(studioPrefs)); } catch (e) {}
+  }, [studioPrefs]);
 
   // Canvas drag/draw & Magic Text refs
   const stageRef = useRef(null);
@@ -695,6 +716,22 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
     setElements(prev => prev.map(el => el.id === selectedId ? { ...el, ...patch } : el));
   };
 
+  const alignSelected = (mode) => {
+    if (!selectedId) return;
+    const page = docPages[currentPageIdx] || docPages[0];
+    setElements(prev => prev.map(el => {
+      if (el.id !== selectedId) return el;
+      const m = studioPrefs.showGuides ? (studioPrefs.marginPx || 0) : 0;
+      if (mode === 'left') return { ...el, x: m };
+      if (mode === 'center-h') return { ...el, x: Math.round((page.width - el.w) / 2) };
+      if (mode === 'right') return { ...el, x: Math.max(0, page.width - el.w - m) };
+      if (mode === 'top') return { ...el, y: m };
+      if (mode === 'center-v') return { ...el, y: Math.round((page.height - el.h) / 2) };
+      if (mode === 'bottom') return { ...el, y: Math.max(0, page.height - el.h - m) };
+      return el;
+    }));
+  };
+
   const moveLayer = (id, dir) => {
     setElements(prev => {
       const idx = prev.findIndex(e => e.id === id);
@@ -762,12 +799,13 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
       const { x, y } = getStageCoords(e);
       const dx = x - startX;
       const dy = y - startY;
+      const snap = (v) => studioPrefs.snapToGrid ? Math.round(v / (studioPrefs.gridSize || 20)) * (studioPrefs.gridSize || 20) : v;
       setElements(prev => prev.map(el => {
         if (el.id !== id) return el;
         if (mode === 'resize') {
-          return { ...el, w: Math.max(20, origW + dx), h: Math.max(20, origH + dy) };
+          return { ...el, w: Math.max(20, snap(origW + dx)), h: Math.max(20, snap(origH + dy)) };
         }
-        return { ...el, x: origX + dx, y: origY + dy };
+        return { ...el, x: snap(origX + dx), y: snap(origY + dy) };
       }));
     }
   };
@@ -842,7 +880,8 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
   const exportEditedPdf = async () => {
     try {
       let pdfDoc;
-      if (editorPdfBytes) {
+      const hasMagicCleaned = docPages.some(p => p.magicCleaned);
+      if (editorPdfBytes && !hasMagicCleaned) {
         pdfDoc = await PDFDocument.load(editorPdfBytes.slice(0), { ignoreEncryption: true });
       } else {
         pdfDoc = await PDFDocument.create();
@@ -1192,12 +1231,39 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
         }));
       }
 
+      // Paint out original flat text onto a clean background copy so moving/editing/deleting Magic Text layers leaves zero ghost text
+      if (page.bgDataUrl && extractedLayers.length > 0) {
+        await new Promise((res) => {
+          const img = new Image();
+          img.onload = () => {
+            const cleanCanvas = document.createElement('canvas');
+            cleanCanvas.width = img.width;
+            cleanCanvas.height = img.height;
+            const ctx = cleanCanvas.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            const sx = img.width / page.width;
+            const sy = img.height / page.height;
+            extractedLayers.forEach(l => {
+              ctx.fillStyle = l.bgColor && l.bgColor !== 'transparent' ? l.bgColor : '#ffffff';
+              ctx.fillRect(l.x * sx, l.y * sy, l.w * sx, l.h * sy);
+            });
+            const cleanedUrl = cleanCanvas.toDataURL('image/png');
+            setDocPages(prev => prev.map((pg, idx) => idx === currentPageIdx ? { ...pg, bgDataUrl: cleanedUrl, magicCleaned: true } : pg));
+            res();
+          };
+          img.onerror = res;
+          img.src = page.bgDataUrl;
+        });
+        extractedLayers = extractedLayers.map(l => ({ ...l, bgColor: 'transparent', textAlign: 'left', lineHeight: 1.3, letterSpacing: 0 }));
+      }
+
       setElements(prev => [
         ...prev.filter(e => !(e.pageIdx === currentPageIdx && e.id.startsWith('magic_'))),
         ...extractedLayers
       ]);
+      if (extractedLayers[0]) setSelectedId(extractedLayers[0].id);
       setEditorTool('select');
-      if (addToast) addToast(`Magic Text extracted ${extractedLayers.length} editable layers! Double-click any text to edit.`, 'success');
+      if (addToast) addToast(`Magic Text created ${extractedLayers.length} independent editable layers!`, 'success');
     } catch (err) {
       const msg = err.response?.data?.error || err.message || 'Magic Text failed.';
       if (addToast) addToast(msg, 'error');
@@ -1389,6 +1455,40 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                 <span style={{ fontSize: '12px', minWidth: '42px', textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
                 <button className="btn btn-secondary" onClick={() => setZoom(z => Math.min(2.5, +(z + 0.15).toFixed(2)))} style={{ padding: '5px 8px' }}><FiZoomIn size={14} /></button>
               </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: '6px' }}>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setStudioPrefs(p => ({ ...p, showGrid: !p.showGrid }))}
+                  title="Toggle Grid Overlay"
+                  style={{ padding: '5px 8px', fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '4px', background: studioPrefs.showGrid ? 'rgba(6,182,212,0.18)' : undefined, borderColor: studioPrefs.showGrid ? '#06b6d4' : undefined }}
+                >
+                  <FiGrid size={13} /> Grid
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setStudioPrefs(p => ({ ...p, showGuides: !p.showGuides }))}
+                  title="Toggle Reference Guides & Safe Margins"
+                  style={{ padding: '5px 8px', fontSize: '11.5px', background: studioPrefs.showGuides ? 'rgba(6,182,212,0.18)' : undefined, borderColor: studioPrefs.showGuides ? '#06b6d4' : undefined }}
+                >
+                  Guides
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setStudioPrefs(p => ({ ...p, snapToGrid: !p.snapToGrid }))}
+                  title="Snap Elements to Grid"
+                  style={{ padding: '5px 8px', fontSize: '11.5px', background: studioPrefs.snapToGrid ? 'rgba(16,185,129,0.18)' : undefined, borderColor: studioPrefs.snapToGrid ? '#10b981' : undefined }}
+                >
+                  Snap
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setShowPrefsModal(true)}
+                  title="Studio Preferences"
+                  style={{ padding: '5px 8px', fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                >
+                  <FiSettings size={13} /> Prefs
+                </button>
+              </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <button className="btn btn-secondary" onClick={() => exportCurrentPageImage('png')} style={{ padding: '7px 12px', fontSize: '12px' }}>Export PNG</button>
@@ -1482,6 +1582,38 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                   />
                 )}
 
+                {/* Grid Overlay */}
+                {studioPrefs.showGrid && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      pointerEvents: 'none',
+                      backgroundImage: `linear-gradient(to right, rgba(6,182,212,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(6,182,212,0.18) 1px, transparent 1px)`,
+                      backgroundSize: `${(studioPrefs.gridSize || 20) * zoom}px ${(studioPrefs.gridSize || 20) * zoom}px`,
+                      zIndex: 1
+                    }}
+                  />
+                )}
+
+                {/* Reference Guides & Safe Margins */}
+                {studioPrefs.showGuides && (
+                  <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 2 }}>
+                    <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, borderLeft: '1px dashed rgba(244,63,94,0.55)' }} />
+                    <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, borderTop: '1px dashed rgba(244,63,94,0.55)' }} />
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: (studioPrefs.marginPx || 36) * zoom,
+                        right: (studioPrefs.marginPx || 36) * zoom,
+                        top: (studioPrefs.marginPx || 36) * zoom,
+                        bottom: (studioPrefs.marginPx || 36) * zoom,
+                        border: '1px dashed rgba(59,130,246,0.55)'
+                      }}
+                    />
+                  </div>
+                )}
+
                 {/* Watermark Preview */}
                 {watermarkCfg.enabled && (
                   <div style={{
@@ -1534,8 +1666,10 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                               fontFamily: el.fontFamily, fontSize: (el.fontSize || 16) * zoom,
                               fontWeight: el.bold ? 'bold' : 'normal',
                               fontStyle: el.italic ? 'italic' : 'normal',
+                              textAlign: el.textAlign || 'left',
+                              letterSpacing: el.letterSpacing ? `${el.letterSpacing * zoom}px` : undefined,
                               color: el.color, backgroundColor: el.bgColor === 'transparent' ? '#ffffff' : el.bgColor,
-                              lineHeight: 1.3, padding: '2px'
+                              lineHeight: el.lineHeight || 1.3, padding: '2px'
                             }}
                           />
                         ) : (
@@ -1547,10 +1681,12 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                               fontFamily: el.fontFamily, fontSize: (el.fontSize || 16) * zoom,
                               fontWeight: el.bold ? 'bold' : 'normal',
                               fontStyle: el.italic ? 'italic' : 'normal',
+                              textAlign: el.textAlign || 'left',
+                              letterSpacing: el.letterSpacing ? `${el.letterSpacing * zoom}px` : undefined,
                               textDecoration: `${el.underline ? 'underline' : ''} ${el.strike ? 'line-through' : ''}`.trim(),
                               color: el.color, backgroundColor: el.bgColor,
                               textShadow: el.shadow ? '2px 2px 4px rgba(0,0,0,0.35)' : 'none',
-                              whiteSpace: 'pre-wrap', lineHeight: 1.3, padding: '2px'
+                              whiteSpace: 'pre-wrap', lineHeight: el.lineHeight || 1.3, padding: '2px'
                             }}
                           >
                             {el.text}
@@ -1669,6 +1805,32 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                         <button onClick={() => updateSelected({ underline: !selectedEl.underline })} className="btn btn-secondary" style={{ flex: 1, padding: '5px', background: selectedEl.underline ? 'var(--accent-color)' : undefined, color: selectedEl.underline ? '#fff' : undefined }}><FiUnderline /></button>
                         <button onClick={() => updateSelected({ strike: !selectedEl.strike })} className="btn btn-secondary" style={{ flex: 1, padding: '5px', fontSize: '11px', background: selectedEl.strike ? 'var(--accent-color)' : undefined, color: selectedEl.strike ? '#fff' : undefined }}>S̶</button>
                       </div>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        {[
+                          { id: 'left', icon: FiAlignLeft, title: 'Align Left' },
+                          { id: 'center', icon: FiAlignCenter, title: 'Align Center' },
+                          { id: 'right', icon: FiAlignRight, title: 'Align Right' },
+                          { id: 'justify', icon: FiAlignJustify, title: 'Justify' }
+                        ].map(a => {
+                          const Icon = a.icon;
+                          const active = (selectedEl.textAlign || 'left') === a.id;
+                          return (
+                            <button key={a.id} title={a.title} onClick={() => updateSelected({ textAlign: a.id })} className="btn btn-secondary" style={{ flex: 1, padding: '5px', background: active ? 'var(--accent-color)' : undefined, color: active ? '#fff' : undefined }}>
+                              <Icon size={13} />
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                        <div>
+                          <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Line Height ({selectedEl.lineHeight || 1.3})</div>
+                          <input type="number" step="0.1" min="0.8" max="3" value={selectedEl.lineHeight || 1.3} onChange={e => updateSelected({ lineHeight: Number(e.target.value) })} style={{ width: '100%', fontSize: '11px', padding: '4px' }} />
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Letter Spacing (px)</div>
+                          <input type="number" step="0.5" min="-2" max="20" value={selectedEl.letterSpacing || 0} onChange={e => updateSelected({ letterSpacing: Number(e.target.value) })} style={{ width: '100%', fontSize: '11px', padding: '4px' }} />
+                        </div>
+                      </div>
                       <div>
                         <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: '4px' }}>Text Color & Custom Picker</div>
                         <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -1710,6 +1872,43 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                   <input type="range" min="0.1" max="1" step="0.05" value={selectedEl.opacity ?? 1} onChange={e => updateSelected({ opacity: Number(e.target.value) })} />
                   <div style={{ fontSize: '11px' }}>Rotation: {selectedEl.rotation || 0}°</div>
                   <input type="range" min="-180" max="180" value={selectedEl.rotation || 0} onChange={e => updateSelected({ rotation: Number(e.target.value) })} />
+
+                  {/* Canvas Alignment & Coordinates */}
+                  <div>
+                    <div style={{ fontSize: '11px', fontWeight: '700', marginBottom: '4px' }}>Align on Canvas</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '4px' }}>
+                      {[
+                        { id: 'left', label: 'Left' },
+                        { id: 'center-h', label: 'Center' },
+                        { id: 'right', label: 'Right' },
+                        { id: 'top', label: 'Top' },
+                        { id: 'center-v', label: 'Middle' },
+                        { id: 'bottom', label: 'Bottom' }
+                      ].map(al => (
+                        <button key={al.id} className="btn btn-secondary" onClick={() => alignSelected(al.id)} style={{ padding: '4px', fontSize: '10.5px' }}>
+                          {al.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '4px' }}>
+                    {[
+                      { key: 'x', label: 'X' },
+                      { key: 'y', label: 'Y' },
+                      { key: 'w', label: 'W' },
+                      { key: 'h', label: 'H' }
+                    ].map(f => (
+                      <div key={f.key}>
+                        <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{f.label}</div>
+                        <input
+                          type="number"
+                          value={Math.round(selectedEl[f.key] || 0)}
+                          onChange={e => updateSelected({ [f.key]: Number(e.target.value) })}
+                          style={{ width: '100%', fontSize: '11px', padding: '4px' }}
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <div style={{ fontSize: '12px', color: 'var(--text-muted)', padding: '10px', borderRadius: '10px', background: 'var(--bg-grid)' }}>
@@ -2072,6 +2271,50 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ─── Studio Preferences Modal ─────────────────────────────────────── */}
+      {showPrefsModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div className="glass-panel" style={{ width: '100%', maxWidth: '420px', padding: '24px', borderRadius: '20px', border: '1px solid var(--border-color)', background: 'var(--bg-card)' }}>
+            <h3 style={{ margin: '0 0 14px 0', fontSize: '18px', fontWeight: '800' }}>Edit Studio Preferences</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '13px' }}>
+                <span>Show Grid Overlay</span>
+                <input type="checkbox" checked={studioPrefs.showGrid} onChange={e => setStudioPrefs(p => ({ ...p, showGrid: e.target.checked }))} />
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '13px' }}>
+                <span>Snap Elements to Grid</span>
+                <input type="checkbox" checked={studioPrefs.snapToGrid} onChange={e => setStudioPrefs(p => ({ ...p, snapToGrid: e.target.checked }))} />
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '13px' }}>
+                <span>Show Reference Guides & Margins</span>
+                <input type="checkbox" checked={studioPrefs.showGuides} onChange={e => setStudioPrefs(p => ({ ...p, showGuides: e.target.checked }))} />
+              </label>
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px' }}>Grid Size</label>
+                <select value={studioPrefs.gridSize} onChange={e => setStudioPrefs(p => ({ ...p, gridSize: Number(e.target.value) }))} style={{ width: '100%' }}>
+                  <option value={10}>10 px (Fine)</option>
+                  <option value={20}>20 px (Standard)</option>
+                  <option value={40}>40 px (Coarse)</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px' }}>Safe Margin Guide (px)</label>
+                <input type="number" min="0" max="150" value={studioPrefs.marginPx} onChange={e => setStudioPrefs(p => ({ ...p, marginPx: Number(e.target.value) }))} style={{ width: '100%' }} />
+              </div>
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px' }}>Default Font Family</label>
+                <select value={studioPrefs.defaultFont} onChange={e => setStudioPrefs(p => ({ ...p, defaultFont: e.target.value }))} style={{ width: '100%' }}>
+                  {FONT_OPTIONS.map(f => <option key={f} value={f}>{f}</option>)}
+                </select>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
+                <button className="btn btn-primary" onClick={() => setShowPrefsModal(false)}>Done</button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
