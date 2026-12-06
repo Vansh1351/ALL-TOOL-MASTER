@@ -687,5 +687,414 @@ For casual bloggers who just want standard text columns, the free editor is fine
 
 Get your Elementor license today at the best discount via the [Elementor Affiliate Page](https://be.elementor.com/visit/?bta=231879&brand=elementor).
 `
+  },
+  {
+    slug: 'all-in-one-pdf-suite-merge-split-edit-sign-guide',
+    title: 'All-in-One PDF Suite: Merge, Split, Edit, Sign & AI Summarize PDFs Free',
+    date: 'December 06, 2026',
+    author: 'Vansh Shah',
+    readTime: '7 min read',
+    excerpt: 'Discover how to merge, split with live preview, organize, compress, convert, edit, sign, protect, and AI-summarize PDFs in one unified browser workspace.',
+    targetKeyword: 'all in one pdf suite online free',
+    relatedToolId: 'pdf-suite',
+    content: `
+Managing PDFs usually forces you to bounce between five different websites—one to merge, another to compress, another to sign, and another to convert to Word. All Tool Master solves this with a single unified **PDF Suite & Document Studio**.
+
+### Everything Included in PDF Suite
+- **Organize PDF**: Merge multiple PDFs and images (JPG/PNG), split PDFs with a live color-coded page preview, rotate pages, duplicate, remove, or extract specific pages with drag-and-drop.
+- **Optimize PDF**: Compress bloated PDFs, repair damaged files, and run OCR on scanned documents.
+- **Convert To & From PDF**: Convert JPG, PNG, Word, PowerPoint, Excel, CSV, and HTML to PDF—or convert PDF to JPG, Word, PowerPoint, Excel, Markdown, and PDF/A.
+- **Edit Studio & Security**: Add text, shapes, freehand drawings, signatures, form fields, watermarks, page numbers, redactions, and AES-256 password protection.
+- **PDF Intelligence (AI)**: Summarize long reports, translate PDFs into any language, and compare two PDFs side-by-side.
+
+| Workflow | Traditional Sites | All Tool Master PDF Suite |
+| :--- | :--- | :--- |
+| **Daily File Limits** | 2 tasks/day | Unlimited & Free |
+| **Watermarks** | Added on free tier | Zero Watermarks |
+| **Mixed PDF + Image Organize** | Paid Pro Only | Built-in Drag & Drop |
+| **AI Summarize & Translate** | Separate Paid Add-on | Included Free |
+
+### How to Get Started
+1. Open the [PDF Suite & Document Studio](https://alltoolmaster.me/utility/pdf-suite).
+2. Choose your category tab (**Organize**, **Optimize**, **Convert**, **Edit Studio**, **Security**, or **PDF Intelligence**).
+3. Upload your files and download your finished PDF or document immediately.
+`
+  },
+  {
+    slug: 'canva-style-magic-text-edit-pdf-images-online',
+    title: 'Magic Text: How to Edit Text Inside Any PDF, Resume, JPG, or PNG Like Canva',
+    date: 'December 05, 2026',
+    author: 'Vansh Shah',
+    readTime: '6 min read',
+    excerpt: 'Need to fix a typo on a flat PDF resume or JPG poster? Learn how Magic Text converts flat documents and images into live editable text layers.',
+    targetKeyword: 'edit text in pdf and image magic text',
+    relatedToolId: 'pdf-suite',
+    content: `
+Fixing a single phone number or typo on an exported PDF resume or PNG flyer used to mean rebuilding the entire design from scratch. With **Magic Text** inside All Tool Master's Edit Studio, you can turn any flat document into editable layers in one click.
+
+### How Magic Text Works
+- **Native PDFs**: Extracts exact text lines, coordinates, font sizes, bold weights, and samples the real background and text colors from the page canvas.
+- **JPG, PNG & Scanned PDFs**: Uses Gemini Vision AI to detect every text block, bounding box, text color, and background mask automatically.
+- **Real-Time Inline Editing**: Double-click any detected text layer right on the canvas to edit wording, change fonts, adjust colors, add shapes or signatures, and export back to PDF, PNG, or JPG.
+
+### Step-by-Step Guide
+1. Launch [PDF Suite Edit Studio](https://alltoolmaster.me/utility/pdf-suite) and switch to **Edit Studio**.
+2. Click **Open PDF / Img / TXT / CSV** and upload your document or image.
+3. Click the **Magic Text** button in the top bar.
+4. Double-click any text layer to edit inline, then click **Export PDF** or **Export PNG**.
+`
+  },
+  {
+    slug: 'tiktok-video-downloader-no-watermark-hd-guide',
+    title: 'How to Download TikTok Videos Without Watermark in HD MP4 (Free)',
+    date: 'December 04, 2026',
+    author: 'Vansh Shah',
+    readTime: '5 min read',
+    excerpt: 'Save clean, watermark-free TikTok videos in full HD MP4 or extract MP3 audio directly in your browser with no app installation.',
+    targetKeyword: 'tiktok video downloader no watermark',
+    relatedToolId: 'tiktok-downloader',
+    content: `
+Repurposing short-form clips across YouTube Shorts, Instagram Reels, or editing timelines looks unprofessional when a bouncing TikTok watermark covers the frame.
+
+### Why Creators Use No-Watermark Downloads
+- Clean 1080p/720p MP4 video ready for Premiere Pro, CapCut, or DaVinci Resolve.
+- Option to extract pure MP3 audio tracks for sound design or trends.
+- Works on iPhone Safari, Android Chrome, Windows, and macOS without installing sketchy APKs.
+
+### How to Download TikTok Videos Cleanly
+1. Copy the share link of any public TikTok video.
+2. Paste it into the [TikTok Video Downloader (No Watermark)](https://alltoolmaster.me/downloader/tiktok).
+3. Choose **MP4 Video** or **MP3 Audio** and click **Process Command** to save it directly.
+`
+  },
+  {
+    slug: 'instagram-reels-video-downloader-1080p-guide',
+    title: 'Instagram Reels & Video Downloader: Save 1080p Full HD MP4s Without Login',
+    date: 'December 03, 2026',
+    author: 'Vansh Shah',
+    readTime: '5 min read',
+    excerpt: 'Download public Instagram Reels, post videos, and audio tracks in 1080p Full HD MP4 without logging into your Instagram account.',
+    targetKeyword: 'instagram reels downloader 1080p',
+    relatedToolId: 'instagram-downloader',
+    content: `
+Instagram does not provide a native button to save Reels directly to your Camera Roll or desktop hard drive without watermarks. Using a clean browser-based downloader keeps your reference library organized and safe.
+
+### Key Benefits
+- **No Instagram Login Required**: Never risk your account credentials on third-party apps.
+- **Full HD Quality**: Preserves original 1080p vertical Reels resolution and crisp audio.
+- **Audio Extraction**: Switch format to MP3 anytime you only want the background audio.
+
+### Steps to Save Instagram Reels
+1. Open the Reel or public post on Instagram and tap **Copy Link**.
+2. Open the [Instagram Video & Reels Downloader](https://alltoolmaster.me/downloader/instagram).
+3. Paste the link, pick MP4 or MP3, and download instantly.
+`
+  },
+  {
+    slug: 'facebook-reels-video-downloader-hd-guide',
+    title: 'Facebook Video & Reels Downloader: Save Public FB Videos in 1080p & 720p',
+    date: 'December 02, 2026',
+    author: 'Vansh Shah',
+    readTime: '4 min read',
+    excerpt: 'Learn how to download public Facebook Watch videos, Reels, and shared clips in crisp HD MP4 or MP3 directly from your browser.',
+    targetKeyword: 'facebook video downloader hd',
+    relatedToolId: 'facebook-downloader',
+    content: `
+Whether it is a tutorial on Facebook Watch, a viral Reel, or a community clip, saving public Facebook videos for offline viewing or presentations takes only a few seconds.
+
+### Supported Facebook Links
+- Facebook Watch URLs (fb.watch/...)
+- Public Facebook Reels (facebook.com/reel/...)
+- Standard Facebook video posts (facebook.com/watch/?v=...)
+
+### How to Download
+1. Copy the public Facebook video or Reel link.
+2. Paste it into the [Facebook Video & Reels Downloader](https://alltoolmaster.me/downloader/facebook).
+3. Select your preferred quality and click **Process Command** to download.
+`
+  },
+  {
+    slug: 'pinterest-video-pin-downloader-guide',
+    title: 'Pinterest Video & Pin Downloader: Save HD Idea Pins, GIFs & Videos Free',
+    date: 'December 01, 2026',
+    author: 'Vansh Shah',
+    readTime: '4 min read',
+    excerpt: 'Designers, artists, and students can save high-resolution Pinterest video pins, idea pins, and GIFs directly to any device in seconds.',
+    targetKeyword: 'pinterest video downloader hd',
+    relatedToolId: 'pinterest-downloader',
+    content: `
+Pinterest is packed with motion design references, DIY tutorials, and aesthetic video pins—but Pinterest only lets you bookmark them inside the app rather than downloading the MP4 file.
+
+### Why Use All Tool Master's Pinterest Downloader?
+- Downloads the highest-resolution MP4 stream available for any public pin.
+- Works seamlessly with pin.it short links and full pinterest.com/pin/... URLs.
+- Completely free with zero registration.
+
+### Quick Steps
+1. Copy the Pinterest pin URL.
+2. Open the [Pinterest Video & Pin Downloader](https://alltoolmaster.me/downloader/pinterest).
+3. Paste the URL and click **Process Command** to save the HD video.
+`
+  },
+  {
+    slug: 'twitter-x-video-gif-downloader-guide',
+    title: 'Twitter / X Video & GIF Downloader: Save X Videos in HD MP4 Instantly',
+    date: 'November 30, 2026',
+    author: 'Vansh Shah',
+    readTime: '4 min read',
+    excerpt: 'Download X (formerly Twitter) videos and animated GIFs as clean MP4 files without browser extensions or watermarks.',
+    targetKeyword: 'twitter x video downloader',
+    relatedToolId: 'twitter-downloader',
+    content: `
+X (Twitter) hosts breaking news clips, product demos, and reaction GIFs that are impossible to save natively without third-party bots replying publicly in threads.
+
+### Private & Fast X Video Saving
+- Works with both x.com/... and twitter.com/... status links.
+- Converts X's streaming HLS/GIF playlists into standard, shareable MP4 files.
+- Keeps your downloads completely private—no public bot mentions needed.
+
+### How to Save X Videos
+1. Copy the link to the post on X.
+2. Paste it into the [Twitter / X Video Downloader](https://alltoolmaster.me/downloader/twitter).
+3. Click **Process Command** and download your MP4.
+`
+  },
+  {
+    slug: 'soundcloud-to-mp3-320kbps-downloader-guide',
+    title: 'SoundCloud to MP3 Downloader: Extract 320kbps Audio Tracks Free Online',
+    date: 'November 29, 2026',
+    author: 'Vansh Shah',
+    readTime: '5 min read',
+    excerpt: 'Convert public SoundCloud tracks, remixes, and podcasts into high-quality 320kbps MP3 files for offline listening and editing.',
+    targetKeyword: 'soundcloud to mp3 320kbps',
+    relatedToolId: 'soundcloud-downloader',
+    content: `
+Independent producers, DJs, and podcasters share millions of tracks on SoundCloud that aren't available on mainstream streaming apps. When you need an offline MP3 copy of a public track or Creative Commons beat, speed and audio fidelity matter.
+
+### Features
+- Extracts clean MP3 audio up to 320kbps.
+- Automatically names the downloaded file after the track title.
+- Zero popups, zero software installation.
+
+### Steps to Download
+1. Copy the SoundCloud track URL.
+2. Paste it into the [SoundCloud to MP3 Downloader](https://alltoolmaster.me/downloader/soundcloud).
+3. Click **Process Command** and save your MP3 file.
+`
+  },
+  {
+    slug: 'ai-transcript-generator-hinglish-english-multilingual-guide',
+    title: 'AI Transcript Generator: Full Verbatim Audio & Video Transcription in Hinglish, English & Indian Languages',
+    date: 'November 29, 2026',
+    author: 'Vansh Shah',
+    readTime: '6 min read',
+    excerpt: 'Transcribe full videos and audio files verbatim in English, Hinglish, Hindi, Gujarati, Marathi, or Tamil, and export as .TXT, .SRT, .VTT, or .JSON.',
+    targetKeyword: 'ai transcript generator hinglish english',
+    relatedToolId: 'ai-transcript',
+    content: `
+Most transcription tools either force Indian speakers into broken Devanagari or summarize long videos instead of writing every spoken word. All Tool Master's **AI Transcript Generator & Speech-to-Text** listens to your full audio from start to finish.
+
+### What Makes It Different
+- **Multimodal Full-Audio Listening**: Captures mixed Hindi+English (Hinglish), medical/technical terms, and fast speech accurately without skipping middle sentences.
+- **Custom Language Control**: Leave Text Content blank for native verbatim output, or type *"give transcript in Hinglish"*, *"translate to English"*, *"Gujarati"*, *"Marathi"*, or *"Tamil"*.
+- **4 Instant Export Formats**: Download your finished transcript as **.TXT**, timed **.SRT**, **.VTT**, or structured **.JSON**.
+
+### How to Transcribe Any Audio or Video
+1. Open the [AI Transcript Generator & Speech-to-Text](https://alltoolmaster.me/ai-notes/transcript).
+2. Upload your MP3, WAV, MP4, or M4A file.
+3. Optionally enter language instructions in **Text Content**, click **Process Command**, and export as TXT, SRT, VTT, or JSON.
+`
+  },
+  {
+    slug: 'ai-subtitle-caption-generator-srt-vtt-guide',
+    title: 'AI Subtitle & Caption Generator: Create Timed .SRT & .VTT Files Automatically',
+    date: 'November 28, 2026',
+    author: 'Vansh Shah',
+    readTime: '5 min read',
+    excerpt: 'Generate frame-accurate .SRT and .VTT subtitle files from any video, audio recording, or script for YouTube, Reels, and Premiere Pro.',
+    targetKeyword: 'ai subtitle generator srt vtt',
+    relatedToolId: 'ai-subtitles',
+    content: `
+Over 80% of social media viewers watch videos on mute. Manually typing timestamps in Premiere Pro or CapCut takes hours—our **AI Subtitle & Caption Generator** automates the entire workflow.
+
+### Built for Creators & Editors
+- Outputs standardized SubRip (.SRT) and WebVTT (.VTT) subtitle blocks.
+- Keeps lines concise and mobile-readable under 42 characters per line.
+- Works from either uploaded MP4/MP3 media or pasted transcript text.
+
+### Quick Workflow
+1. Go to the [AI Subtitle & Caption Generator](https://alltoolmaster.me/ai-notes/subtitle-generator).
+2. Upload your video/audio or paste your script.
+3. Click **Process Command** and download your .SRT or .VTT file with one click.
+`
+  },
+  {
+    slug: 'ai-humanizer-text-paraphraser-natural-writing-guide',
+    title: 'AI Humanizer & Text Paraphraser: Make AI Writing Sound 100% Natural',
+    date: 'November 28, 2026',
+    author: 'Vansh Shah',
+    readTime: '5 min read',
+    excerpt: 'Rewrite stiff, repetitive AI drafts into natural human prose with varied sentence rhythm and zero robotic buzzwords.',
+    targetKeyword: 'ai humanizer text paraphraser free',
+    relatedToolId: 'ai-humanizer',
+    content: `
+Raw AI drafts often sound formulaic—packed with phrases like *"delve into"*, *"in conclusion"*, and *"a testament to"*—which hurts reader engagement and triggers AI detectors.
+
+### How Our AI Humanizer Improves Your Text
+- Eliminates repetitive sentence templates and corporate AI clichés.
+- Increases natural rhythm ("burstiness") by mixing crisp short sentences with clear explanations.
+- Preserves 100% of your core facts, arguments, and technical accuracy.
+
+### How to Use It
+1. Open the [AI Humanizer & Text Paraphraser](https://alltoolmaster.me/ai-notes/humanizer).
+2. Paste your draft or upload a PDF/document.
+3. Click **Process Command** to get natural, human-sounding copy ready to publish.
+`
+  },
+  {
+    slug: 'ai-resume-reviewer-ats-scorer-beat-ats-2026',
+    title: 'AI Resume Reviewer & ATS Scorer: Check Your Resume Score & Fix Keyword Gaps',
+    date: 'November 27, 2026',
+    author: 'Vansh Shah',
+    readTime: '6 min read',
+    excerpt: 'Upload your PDF resume to get an instant ATS compatibility score, missing keyword analysis, and Google XYZ bullet-point rewrites.',
+    targetKeyword: 'ai resume reviewer ats scorer free',
+    relatedToolId: 'ai-resume-reviewer',
+    content: `
+Over 75% of resumes are filtered out by Applicant Tracking Systems (ATS) before a human recruiter ever reads them. Testing your resume before applying can dramatically increase interview callbacks.
+
+### What the AI Resume Reviewer Audits
+- **ATS Score Breakdown**: Evaluates formatting, readability, action verbs, and quantifiable impact.
+- **Keyword Gap Analysis**: Compares your resume against target job descriptions.
+- **Google XYZ Bullet Rewrites**: Rewrites weak bullets into *"Accomplished [X], as measured by [Y], by doing [Z]"*.
+
+### Audit Your Resume Free
+1. Visit the [AI Resume Reviewer & ATS Scorer](https://alltoolmaster.me/ai-notes/resume-reviewer).
+2. Upload your PDF resume and optionally paste the target job description.
+3. Review your ATS score and apply the rewritten bullet points—or build a new one in our [Resume Builder](https://alltoolmaster.me/utility/resume-builder).
+`
+  },
+  {
+    slug: 'ai-email-cover-letter-generator-job-search-guide',
+    title: 'AI Email & Cover Letter Generator: Write Tailored Job Applications in Seconds',
+    date: 'November 27, 2026',
+    author: 'Vansh Shah',
+    readTime: '5 min read',
+    excerpt: 'Generate personalized cover letters, high-conversion recruiter cold emails, and polite follow-up messages tailored to any role.',
+    targetKeyword: 'ai cover letter email generator',
+    relatedToolId: 'ai-cover-letter',
+    content: `
+Sending generic cover letters rarely gets replies, but writing a custom letter for every job takes hours. Our **AI Email & Cover Letter Generator** creates a complete 3-part outreach kit from your resume and target role.
+
+### What You Get in One Click
+1. **Tailored Cover Letter**: Connects your real achievements to the company's needs.
+2. **Recruiter Cold Email**: Concise, under-150-word pitch optimized for mobile reading.
+3. **Follow-Up Email**: Polite check-in template ready to send 5–7 days after applying.
+
+### Try It Now
+Open the [AI Email & Cover Letter Generator](https://alltoolmaster.me/ai-notes/cover-letter-generator), upload your resume or paste the job details, and generate your letters instantly.
+`
+  },
+  {
+    slug: 'audio-vocal-remover-karaoke-maker-free-online',
+    title: 'Audio Vocal Remover & Karaoke Maker: Split Vocals & Instrumentals Free Online',
+    date: 'November 26, 2026',
+    author: 'Vansh Shah',
+    readTime: '5 min read',
+    excerpt: 'Separate any song into clean Instrumental karaoke tracks or Acapella vocals directly in your browser with FFmpeg audio processing.',
+    targetKeyword: 'audio vocal remover karaoke maker',
+    relatedToolId: 'vocal-remover',
+    content: `
+Whether you are practicing for karaoke, creating a mashup, or isolating clean vocals for a remix, splitting an MP3 or WAV into Instrumental and Acapella stems shouldn't require expensive DAW plugins.
+
+### Two Modes Included
+- **Instrumental / Karaoke**: Strips center-panned lead vocals while preserving backing instruments.
+- **Acapella / Vocals**: Isolates the vocal track for remixes and vocal practice.
+
+### How to Split Any Song
+1. Open the [Audio Vocal Remover & Karaoke Maker](https://alltoolmaster.me/ai-notes/vocal-remover).
+2. Upload your MP3, WAV, or video file and choose **Instrumental** or **Vocals**.
+3. Click **Process Command** and download your clean stem.
+`
+  },
+  {
+    slug: 'video-to-gif-maker-social-media-guide',
+    title: 'Video to GIF Maker: Convert MP4 & MOV Clips into Smooth Animated GIFs',
+    date: 'November 26, 2026',
+    author: 'Vansh Shah',
+    readTime: '4 min read',
+    excerpt: 'Turn short MP4, MOV, or WebM clips into crisp, lightweight animated GIFs for Discord, Slack, GitHub READMEs, and social media.',
+    targetKeyword: 'video to gif maker online free',
+    relatedToolId: 'video-to-gif',
+    content: `
+Animated GIFs auto-play everywhere—in Notion docs, GitHub READMEs, Discord chats, and marketing emails—without requiring a video player.
+
+### Tips for Crisp, Small GIFs
+- Keep clips between 2 and 8 seconds for fast loading.
+- Use custom palette optimization so gradients stay smooth without huge file sizes.
+
+### Convert Video to GIF in 3 Steps
+1. Open the [Video to GIF Maker](https://alltoolmaster.me/convert/video-to-gif).
+2. Upload your MP4, MOV, or WebM clip.
+3. Click **Process Command** and download your animated GIF.
+`
+  },
+  {
+    slug: 'ai-watermark-object-background-remover-photo-cleanup',
+    title: 'AI Photo Cleanup Suite: Remove Watermarks, Objects & Backgrounds Free Online',
+    date: 'November 25, 2026',
+    author: 'Vansh Shah',
+    readTime: '6 min read',
+    excerpt: 'Remove distracting logos, timestamps, photobombers, and backgrounds from images using All Tool Master AI photo utilities.',
+    targetKeyword: 'remove watermark object background ai',
+    relatedToolId: 'watermark-remover',
+    content: `
+Cleaning up product photos, thumbnails, and travel shots used to require Photoshop's Content-Aware Fill and Pen Tool. Now you can handle all three tasks right in your browser:
+
+### Three Specialized AI Photo Tools
+1. **[AI Watermark Remover](https://alltoolmaster.me/utility/watermark-remover)**: Automatically detects or lets you brush over text/logo overlays and cleanly inpaints the background.
+2. **[AI Object Remover](https://alltoolmaster.me/utility/object-remover)**: Erase unwanted people, wires, or clutter from photos.
+3. **[AI Background Remover](https://alltoolmaster.me/utility/background-remover)**: Instantly cut out subjects into transparent PNGs for e-commerce and thumbnails.
+
+All three tools are 100% free with zero signup required.
+`
+  },
+  {
+    slug: 'free-qr-code-generator-business-card-youtube-thumbnail-kit',
+    title: 'Creator & Business Branding Kit: Free QR Codes, Business Cards & YouTube Thumbnails',
+    date: 'November 25, 2026',
+    author: 'Vansh Shah',
+    readTime: '5 min read',
+    excerpt: 'Design custom QR codes, printable business cards, and high-CTR YouTube thumbnails in minutes without paying for Canva Pro.',
+    targetKeyword: 'free qr code business card thumbnail maker',
+    relatedToolId: 'qr-code-generator',
+    content: `
+Launching a brand, freelance portfolio, or YouTube channel requires polished visual assets fast. All Tool Master includes a complete browser-based design suite:
+
+- **[QR Code Generator & Scanner](https://alltoolmaster.me/utility/qr-code-generator)**: Create custom-colored QR codes for URLs, Wi-Fi, vCards, and UPI/payments with PNG/SVG export.
+- **[Free AI Business Card Maker](https://alltoolmaster.me/utility/business-card-maker)**: Design double-sided print-ready business cards with live preview.
+- **[Free YouTube Thumbnail Maker](https://alltoolmaster.me/utility/thumbnail-maker)**: Build bold 1280×720 high-CTR thumbnails with custom fonts, outlines, and layers.
+`
+  },
+  {
+    slug: 'ai-youtube-script-writer-screenplay-generator-guide',
+    title: 'AI Script Writer & Screenplay Generator: Write Full YouTube & Film Scripts Fast',
+    date: 'November 24, 2026',
+    author: 'Vansh Shah',
+    readTime: '5 min read',
+    excerpt: 'Turn a simple topic or premise into a structured YouTube script, podcast outline, ad copy, or formatted screenplay in seconds.',
+    targetKeyword: 'ai youtube script writer screenplay generator',
+    relatedToolId: 'ai-script-writer',
+    content: `
+Staring at a blank page is the hardest part of video production. Whether you need a punchy 60-second Reel hook, a 15-minute YouTube deep dive, or a formatted short-film screenplay, structure is everything.
+
+### What Our AI Script Writer Generates
+- Compelling titles, hooks, and loglines.
+- Clear Act/Segment breakdowns with **B-Roll cues**, **Host/Narrator dialogue**, and **Stage Directions**.
+- Configurable lengths (**Short**, **Medium**, and **Long**) tailored to your exact genre and tone.
+
+### Start Writing
+Open the [AI Script Writer](https://alltoolmaster.me/ai-notes/script-writer), enter your topic, audience, and tone, and generate your full script in seconds.
+`
   }
 ];
