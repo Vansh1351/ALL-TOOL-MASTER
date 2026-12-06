@@ -624,7 +624,7 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
         const img = new Image();
         img.onload = () => {
           const scale = Math.min(1, 800 / img.width);
-          setDocPages([{ width: Math.round(img.width * scale), height: Math.round(img.height * scale), bgDataUrl: dataUrl, bgType: 'image' }]);
+          setDocPages([{ width: Math.round(img.width * scale), height: Math.round(img.height * scale), rawWidth: img.width, rawHeight: img.height, bgDataUrl: dataUrl, bgType: 'image' }]);
         };
         img.src = dataUrl;
       } else {
@@ -1387,28 +1387,57 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
         const blocks = res.data?.blocks || [];
         if (blocks.length === 0) throw new Error('No editable text detected on this page.');
 
-        extractedLayers = blocks.map((b, i) => ({
-          id: `magic_ai_${Date.now()}_${i}`,
-          pageIdx: currentPageIdx,
-          type: 'text',
-          x: ((b.x || 0) / 100) * page.width,
-          y: ((b.y || 0) / 100) * page.height,
-          w: Math.max(60, ((b.w || 25) / 100) * page.width),
-          h: Math.max(20, ((b.h || 5) / 100) * page.height),
-          text: b.text || '',
-          fontFamily: 'Helvetica',
-          fontSize: b.fontSize || 13,
-          bold: !!b.bold,
-          italic: false,
-          underline: false,
-          strike: false,
-          color: b.color || '#0f172a',
-          bgColor: b.bgColor || '#ffffff',
-          opacity: 1,
-          shadow: false,
-          rotation: 0,
-          visible: true
-        }));
+        // Auto-detect coordinate system: 0..100 (%), 0..1000 (Gemini normalized), or raw image pixels
+        const maxX = Math.max(...blocks.map(b => (Number(b.x) || 0) + (Number(b.w) || 0)), 1);
+        const maxY = Math.max(...blocks.map(b => (Number(b.y) || 0) + (Number(b.h) || 0)), 1);
+        const maxAny = Math.max(maxX, maxY);
+        let divX = 100;
+        let divY = 100;
+        if (maxAny > 105 && maxAny <= 1020) {
+          divX = 1000;
+          divY = 1000;
+        } else if (maxAny > 1020) {
+          divX = page.rawWidth || page.width;
+          divY = page.rawHeight || page.height;
+        }
+
+        extractedLayers = blocks.map((b, i) => {
+          const rx = Math.max(0, Math.min(page.width - 20, ((Number(b.x) || 0) / divX) * page.width));
+          const ry = Math.max(0, Math.min(page.height - 14, ((Number(b.y) || 0) / divY) * page.height));
+          const rw = Math.max(40, Math.min(page.width - rx, ((Number(b.w) || (divX * 0.2)) / divX) * page.width));
+          const rh = Math.max(16, Math.min(page.height - ry, ((Number(b.h) || (divY * 0.03)) / divY) * page.height));
+          const lineCount = Math.max(1, (b.text || '').split('\n').length);
+          const estFont = Math.round((rh / lineCount) * 0.72);
+          let fSize = Number(b.fontSize) || estFont || 13;
+          if (maxAny > 1020 && page.rawWidth && page.rawWidth > page.width) {
+            fSize = Math.round(fSize * (page.width / page.rawWidth));
+          }
+          fSize = Math.max(8, Math.min(72, fSize || estFont));
+
+          return {
+            id: `magic_ai_${Date.now()}_${i}`,
+            pageIdx: currentPageIdx,
+            type: 'text',
+            x: rx,
+            y: ry,
+            w: Math.min(page.width - rx, rw + 10),
+            h: rh,
+            _eraseBox: { x: rx, y: ry, w: rw, h: rh },
+            text: b.text || '',
+            fontFamily: 'Helvetica',
+            fontSize: fSize,
+            bold: !!b.bold,
+            italic: false,
+            underline: false,
+            strike: false,
+            color: b.color || '#0f172a',
+            bgColor: b.bgColor || '#ffffff',
+            opacity: 1,
+            shadow: false,
+            rotation: 0,
+            visible: true
+          };
+        });
       }
 
       // Paint out original flat text onto a clean background copy so moving/editing/deleting Magic Text layers leaves zero ghost text

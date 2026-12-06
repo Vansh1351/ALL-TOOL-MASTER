@@ -359,10 +359,10 @@ export async function extractMagicTextFromImage({ filePath, mimeType, apiKey }) 
   const prompt = `Analyze this document/image carefully and extract EVERY visible text line or paragraph block so the user can edit them as independent Magic Text layers (like Canva Magic Grab).
 For each text block, return a JSON object with:
 - "text": exact visible text string
-- "x": left edge percentage (0 to 100)
-- "y": top edge percentage (0 to 100)
-- "w": width percentage (0 to 100)
-- "h": height percentage (0 to 100)
+- "x": left edge percentage (0.0 to 100.0, NOT 0-1000)
+- "y": top edge percentage (0.0 to 100.0, NOT 0-1000)
+- "w": width percentage (0.0 to 100.0, NOT 0-1000)
+- "h": height percentage (0.0 to 100.0, NOT 0-1000)
 - "fontSize": estimated font size in points (e.g. 10 to 42)
 - "bold": boolean (true if heading/bold)
 - "color": hex color of the text (e.g. "#0f172a" or "#0284c7")
@@ -389,7 +389,19 @@ Return ONLY a valid JSON array. No markdown, no code fences, no extra text.`;
       ]);
       const raw = (res.text || '').trim().replace(/^```json\s*/i, '').replace(/```$/, '').trim();
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        const maxCoord = Math.max(0, ...parsed.map(b => Math.max((Number(b.x) || 0) + (Number(b.w) || 0), (Number(b.y) || 0) + (Number(b.h) || 0))));
+        if (maxCoord > 105 && maxCoord <= 1020) {
+          return parsed.map(b => ({
+            ...b,
+            x: (Number(b.x) || 0) / 10,
+            y: (Number(b.y) || 0) / 10,
+            w: (Number(b.w) || 0) / 10,
+            h: (Number(b.h) || 0) / 10
+          }));
+        }
+        return parsed;
+      }
     } catch (e) {
       lastErr = e;
     }
