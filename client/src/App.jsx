@@ -270,6 +270,26 @@ export default function App() {
 
   // Navigate helper function
   const navigate = (viewId, tool = null, slug = null, category = null) => {
+    const categoryRoutes = {
+      downloader: { url: '/downloader', filter: 'downloader' },
+      converter: { url: '/converter', filter: 'converter' },
+      utility: { url: '/utility', filter: 'Utility' },
+      'ai-notes': { url: '/ai-notes', filter: 'AI Tool' }
+    };
+    if (categoryRoutes[viewId]) {
+      const cfg = categoryRoutes[viewId];
+      setView('dashboard');
+      setActiveTool(null);
+      setSelectedBlogSlug(null);
+      setSelectedBlogCategory(null);
+      setSearchVal(cfg.filter);
+      if (typeof window !== 'undefined' && window.location.pathname !== cfg.url) {
+        window.history.pushState({ view: 'dashboard', category: viewId }, '', cfg.url);
+      }
+      setTimeout(scrollToTools, 100);
+      return;
+    }
+
     setView(viewId);
     setActiveTool(tool);
     setSelectedBlogSlug(slug);
