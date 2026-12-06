@@ -64,28 +64,44 @@ export default function Footer({ setView, navigate }) {
     }
   };
 
+  const downloaders = TOOLS_DATA.filter(t => t.category === 'Downloader');
+  const convertersAndUtils = TOOLS_DATA.filter(t => t.category === 'Converter' || t.category === 'Utility');
+  const aiTools = TOOLS_DATA.filter(t => t.category === 'AI Tool');
+  const aiMid = Math.ceil(aiTools.length / 2);
+  const aiGroup1 = aiTools.slice(0, aiMid);
+  const aiGroup2 = aiTools.slice(aiMid);
+
+  const linkStyle = {
+    color: 'var(--text-muted)',
+    cursor: 'pointer',
+    textDecoration: 'none',
+    transition: 'color 0.15s ease',
+    lineHeight: '1.4'
+  };
+
   return (
     <footer className="glass-panel" style={{
       borderRadius: '16px 16px 0 0',
       borderBottom: 'none',
       borderLeft: 'none',
       borderRight: 'none',
-      padding: '60px 0 30px 0',
+      padding: '48px 0 28px 0',
       marginTop: '40px',
       background: 'var(--bg-navbar)'
     }}>
       <div className="container">
         
-        {/* 4-Column Layout */}
+        {/* Top Row: Brand, Resources, Legal, Subscribe */}
         <div style={{
           display: 'grid',
-          gridTemplateColumns: '1.2fr 0.8fr 0.8fr 1.2fr',
-          gap: '40px',
-          marginBottom: '40px'
+          gridTemplateColumns: '1.3fr 0.85fr 0.85fr 1.15fr',
+          gap: '32px',
+          paddingBottom: '36px',
+          borderBottom: '1px solid var(--border-color)'
         }} className="footer-grid">
           
           {/* Column 1: About */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => handleLinkClick('dashboard')}>
               <img 
                 src="/logo.png" 
@@ -100,129 +116,48 @@ export default function Footer({ setView, navigate }) {
               <span style={{ fontSize: '18px', fontWeight: '800' }}>AllTool<span className="text-gradient">Master</span></span>
             </div>
             
-            <p style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: '1.6' }}>
+            <p style={{ fontSize: '13px', color: 'var(--text-muted)', lineHeight: '1.6', margin: 0 }}>
               All Tool Master is an AI-powered File Converter, URL Downloader, and Productivity Hub built by <strong>Vansh Shah</strong> from Mumbai, India. Free, fast, and secure — no signup required.
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px', color: 'var(--text-muted)' }}>
-              <a href="mailto:vhshah1711@gmail.com" style={{ color: 'var(--text-muted)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px' }}><FiMail size={13} /> vhshah1711@gmail.com</a>
-              <a href="tel:+919820901789" style={{ color: 'var(--text-muted)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px' }}><FiPhone size={13} /> +91 98209 01789</a>
-              <a href="/portfolio" onClick={(e) => { e.preventDefault(); handleLinkClick('portfolio'); }} style={{ color: 'var(--accent-color)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', opacity: 0.9, marginTop: '2px', fontWeight: 600 }}><FiBriefcase size={13} /> Portfolio</a>
+              <a href="mailto:vhshah1711@gmail.com" style={{ ...linkStyle, display: 'flex', alignItems: 'center', gap: '6px' }}><FiMail size={13} /> vhshah1711@gmail.com</a>
+              <a href="tel:+919820901789" style={{ ...linkStyle, display: 'flex', alignItems: 'center', gap: '6px' }}><FiPhone size={13} /> +91 98209 01789</a>
+              <a href="/portfolio" onClick={(e) => { e.preventDefault(); handleLinkClick('portfolio'); }} style={{ color: 'var(--accent-color)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '6px', opacity: 0.95, marginTop: '2px', fontWeight: 600 }}><FiBriefcase size={13} /> Portfolio</a>
             </div>
           </div>
 
-          {/* Column 2: Tools Links */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <h4 style={{ fontSize: '14px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Utilities</h4>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px' }}>
-              {TOOLS_DATA.map(tool => (
-                <a 
-                  key={tool.id}
-                  href={tool.routes[0]} 
-                  onClick={(e) => { e.preventDefault(); handleToolClick(tool.id); }} 
-                  style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none' }}
-                >
-                  {tool.title}
-                </a>
-              ))}
+          {/* Column 2: Resources & Hubs */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <h4 style={{ fontSize: '13px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>Resources</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px', fontSize: '13px' }}>
+              <a href="/blog" onClick={(e) => { e.preventDefault(); handleLinkClick('blog-list'); }} style={{ ...linkStyle, fontWeight: '700' }}>Blog Articles</a>
+              <a href="/deals" onClick={(e) => { e.preventDefault(); handleLinkClick('deals'); }} style={{ ...linkStyle, fontWeight: '700' }}>Deals & Hosting</a>
+              <a href="/hosting/namecheap-review" onClick={(e) => { e.preventDefault(); handleLinkClick('namecheap-review'); }} style={linkStyle}>Namecheap Review</a>
+              <a href="/author/vansh-shah" onClick={(e) => { e.preventDefault(); handleLinkClick('author'); }} style={linkStyle}>About the Author</a>
+              <a href="/faqs" onClick={(e) => { e.preventDefault(); handleLinkClick('faqs'); }} style={linkStyle}>FAQs</a>
+              <a href="/contact" onClick={(e) => { e.preventDefault(); handleLinkClick('contact'); }} style={linkStyle}>Contact Us</a>
             </div>
           </div>
 
-          {/* Column 3: Resources */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <h4 style={{ fontSize: '14px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Resources</h4>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px' }}>
-              <a 
-                href="/blog" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('blog-list'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none', fontWeight: '700' }}
-              >
-                Blog Articles
-              </a>
-              <a 
-                href="/deals" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('deals'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none', fontWeight: '700' }}
-              >
-                Deals & Hosting
-              </a>
-              <a 
-                href="/hosting/namecheap-review" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('namecheap-review'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none' }}
-              >
-                Namecheap Review
-              </a>
-
-              <a 
-                href="/privacy" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('privacy'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none' }}
-              >
-                Privacy Policy
-              </a>
-              <a 
-                href="/terms" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('terms'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none' }}
-              >
-                Terms of Service
-              </a>
-              <a 
-                href="/disclaimer" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('disclaimer'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none' }}
-              >
-                Disclaimer
-              </a>
-              <a 
-                href="/dmca" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('dmca'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none' }}
-              >
-                DMCA Notice
-              </a>
-              <a 
-                href="/editorial-policy" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('editorial-policy'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none' }}
-              >
-                Editorial Policy
-              </a>
-              <a 
-                href="/cookie-policy" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('cookie-policy'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none' }}
-              >
-                Cookie Policy
-              </a>
-              <a 
-                href="/accessibility" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('accessibility'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none' }}
-              >
-                Accessibility
-              </a>
-              <a 
-                href="/affiliate-disclosure" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('affiliate-disclosure'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none' }}
-              >
-                Affiliate Disclosure
-              </a>
-              <a 
-                href="/author/vansh-shah" 
-                onClick={(e) => { e.preventDefault(); handleLinkClick('author'); }} 
-                style={{ color: 'var(--text-muted)', cursor: 'pointer', textDecoration: 'none' }}
-              >
-                About the Author
-              </a>
+          {/* Column 3: Legal & Policies */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <h4 style={{ fontSize: '13px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>Legal & Trust</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px', fontSize: '13px' }}>
+              <a href="/privacy" onClick={(e) => { e.preventDefault(); handleLinkClick('privacy'); }} style={linkStyle}>Privacy Policy</a>
+              <a href="/terms" onClick={(e) => { e.preventDefault(); handleLinkClick('terms'); }} style={linkStyle}>Terms of Service</a>
+              <a href="/disclaimer" onClick={(e) => { e.preventDefault(); handleLinkClick('disclaimer'); }} style={linkStyle}>Disclaimer</a>
+              <a href="/dmca" onClick={(e) => { e.preventDefault(); handleLinkClick('dmca'); }} style={linkStyle}>DMCA Notice</a>
+              <a href="/editorial-policy" onClick={(e) => { e.preventDefault(); handleLinkClick('editorial-policy'); }} style={linkStyle}>Editorial Policy</a>
+              <a href="/cookie-policy" onClick={(e) => { e.preventDefault(); handleLinkClick('cookie-policy'); }} style={linkStyle}>Cookie Policy</a>
+              <a href="/accessibility" onClick={(e) => { e.preventDefault(); handleLinkClick('accessibility'); }} style={linkStyle}>Accessibility</a>
+              <a href="/affiliate-disclosure" onClick={(e) => { e.preventDefault(); handleLinkClick('affiliate-disclosure'); }} style={linkStyle}>Affiliate Disclosure</a>
             </div>
           </div>
 
           {/* Column 4: Newsletter & Social */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <h4 style={{ fontSize: '14px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Subscribe</h4>
-            <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Get notified when we add new utilities and AI tools.</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <h4 style={{ fontSize: '13px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>Subscribe</h4>
+            <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', margin: 0, lineHeight: '1.5' }}>Get notified when we add new utilities and AI tools.</p>
             
             <form onSubmit={handleSubscribe} style={{ display: 'flex', gap: '8px' }}>
               <input
@@ -231,7 +166,7 @@ export default function Footer({ setView, navigate }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="input-field"
-                style={{ padding: '8px 12px', fontSize: '13px', height: '40px' }}
+                style={{ padding: '8px 12px', fontSize: '13px', height: '40px', flex: 1 }}
                 required
                 disabled={submitting}
               />
@@ -240,7 +175,7 @@ export default function Footer({ setView, navigate }) {
               </button>
             </form>
             {statusMsg && (
-              <span style={{ fontSize: '11px', color: statusMsg.includes('successfully') ? '#10b981' : '#ef4444', marginTop: '-8px', display: 'block', fontWeight: '600' }}>
+              <span style={{ fontSize: '11px', color: statusMsg.includes('successfully') ? '#10b981' : '#ef4444', marginTop: '-6px', display: 'block', fontWeight: '600' }}>
                 {statusMsg}
               </span>
             )}
@@ -254,12 +189,56 @@ export default function Footer({ setView, navigate }) {
 
         </div>
 
+        {/* Tools Directory Row: 4 Balanced Equal-Height Columns */}
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(4, 1fr)',
+          gap: '28px',
+          padding: '32px 0'
+        }} className="footer-tools-grid">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <h4 style={{ fontSize: '12.5px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 4px 0', color: 'var(--accent-color)' }}>1. Downloaders</h4>
+            {downloaders.map(t => (
+              <a key={t.id} href={t.routes[0]} onClick={(e) => { e.preventDefault(); handleToolClick(t.id); }} className="footer-tool-link" style={{ ...linkStyle, fontSize: '12.5px' }}>
+                {t.title}
+              </a>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <h4 style={{ fontSize: '12.5px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 4px 0', color: 'var(--accent-color)' }}>2. Converters & Utilities</h4>
+            {convertersAndUtils.map(t => (
+              <a key={t.id} href={t.routes[0]} onClick={(e) => { e.preventDefault(); handleToolClick(t.id); }} className="footer-tool-link" style={{ ...linkStyle, fontSize: '12.5px' }}>
+                {t.title}
+              </a>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <h4 style={{ fontSize: '12.5px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 4px 0', color: 'var(--accent-color)' }}>3. AI Productivity</h4>
+            {aiGroup1.map(t => (
+              <a key={t.id} href={t.routes[0]} onClick={(e) => { e.preventDefault(); handleToolClick(t.id); }} className="footer-tool-link" style={{ ...linkStyle, fontSize: '12.5px' }}>
+                {t.title}
+              </a>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <h4 style={{ fontSize: '12.5px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 4px 0', color: 'var(--accent-color)' }}>4. AI Writing & Studio</h4>
+            {aiGroup2.map(t => (
+              <a key={t.id} href={t.routes[0]} onClick={(e) => { e.preventDefault(); handleToolClick(t.id); }} className="footer-tool-link" style={{ ...linkStyle, fontSize: '12.5px' }}>
+                {t.title}
+              </a>
+            ))}
+          </div>
+        </div>
+
         {/* Bottom copyright */}
         <div style={{
           borderTop: '1px solid var(--border-color)',
           paddingTop: '20px',
           display: 'flex',
-          justifyContent: 'between',
+          justifyContent: 'space-between',
           alignItems: 'center',
           fontSize: '12px',
           color: 'var(--text-muted)',
@@ -267,24 +246,28 @@ export default function Footer({ setView, navigate }) {
           gap: '12px'
         }} className="footer-bottom">
           <span>&copy; {new Date().getFullYear()} All Tool Master by Vansh Shah. All rights reserved.</span>
-          <div style={{ display: 'flex', gap: '16px' }}>
-            <span onClick={() => handleLinkClick('about')} style={{ cursor: 'pointer' }}>About Us</span>
-            <span onClick={() => handleLinkClick('contact')} style={{ cursor: 'pointer' }}>Contact</span>
+          <div style={{ display: 'flex', gap: '18px' }}>
+            <a href="/about" onClick={(e) => { e.preventDefault(); handleLinkClick('about'); }} style={linkStyle}>About Us</a>
+            <a href="/contact" onClick={(e) => { e.preventDefault(); handleLinkClick('contact'); }} style={linkStyle}>Contact</a>
+            <a href="/faqs" onClick={(e) => { e.preventDefault(); handleLinkClick('faqs'); }} style={linkStyle}>FAQs</a>
           </div>
         </div>
 
       </div>
 
       <style>{`
-        @media (max-width: 900px) {
-          .footer-grid {
+        .footer-tool-link:hover {
+          color: var(--accent-color) !important;
+        }
+        @media (max-width: 960px) {
+          .footer-grid, .footer-tools-grid {
             grid-template-columns: 1fr 1fr !important;
           }
         }
         @media (max-width: 600px) {
-          .footer-grid {
+          .footer-grid, .footer-tools-grid {
             grid-template-columns: 1fr !important;
-            gap: 30px !important;
+            gap: 28px !important;
           }
           .footer-bottom {
             flex-direction: column !important;
