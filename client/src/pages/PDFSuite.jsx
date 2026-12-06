@@ -9,7 +9,8 @@ import {
   FiMinimize2, FiCpu, FiCheckCircle, FiAlertCircle, FiEye, FiEyeOff,
   FiArrowUp, FiArrowDown, FiCopy, FiPaperclip, FiCrop, FiDroplet,
   FiBold, FiItalic, FiUnderline, FiSliders, FiGrid, FiCheckSquare,
-  FiSettings, FiAlignLeft, FiAlignCenter, FiAlignRight, FiAlignJustify
+  FiSettings, FiAlignLeft, FiAlignCenter, FiAlignRight, FiAlignJustify,
+  FiRotateCcw, FiHelpCircle
 } from 'react-icons/fi';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
@@ -128,6 +129,10 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
   const [editorTool, setEditorTool] = useState('select'); // select | text | rect | circle | line | arrow | triangle | star | draw | highlight | image | sign | form-text | form-check | redact | crop
   const [elements, setElements] = useState([]); // { id, pageIdx, type, x, y, w, h, text, fontFamily, fontSize, bold, italic, underline, strike, color, bgColor, fillColor, strokeColor, strokeWidth, opacity, shadow, rotation, visible, points, imgDataUrl, fieldName }
   const [selectedId, setSelectedId] = useState(null);
+  const [hoveredId, setHoveredId] = useState(null);
+  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+  const [historyPast, setHistoryPast] = useState([]);
+  const [historyFuture, setHistoryFuture] = useState([]);
   const [attachments, setAttachments] = useState([]); // { name, bytes, type }
   const [watermarkCfg, setWatermarkCfg] = useState({ enabled: false, text: 'CONFIDENTIAL', color: '#ef4444', opacity: 0.25, rotation: -35 });
   const [pageNumbersCfg, setPageNumbersCfg] = useState({ enabled: false, position: 'bottom-center', prefix: 'Page ' });
@@ -711,6 +716,140 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
     if (addToast) addToast(`Attached ${f.name} to PDF`, 'success');
   };
 
+  const pushHistory = (snapshot = elements) => {
+    setHistoryPast(prev => [...prev.slice(-29), snapshot]);
+    setHistoryFuture([]);
+  };
+
+  const handleUndo = () => {
+    setHistoryPast(prev => {
+      if (prev.length === 0) return prev;
+      const previous = prev[prev.length - 1];
+      setHistoryFuture(f => [elements, ...f.slice(0, 29)]);
+      setElements(previous);
+      return prev.slice(0, -1);
+    });
+  };
+
+  const handleRedo = () => {
+    setHistoryFuture(prev => {
+      if (prev.length === 0) return prev;
+      const next = prev[0];
+      setHistoryPast(p => [...p.slice(-29), elements]);
+      setElements(next);
+      return prev.slice(1);
+    });
+  };
+
+  const duplicateSelected = () => {
+    if (!selectedId) return;
+    const src = elements.find(e => e.id === selectedId);
+    if (!src) return;
+    pushHistory();
+    const copy = { ...src, id: `el_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, x: src.x + 16, y: src.y + 16 };
+    setElements(prev => [...prev, copy]);
+    setSelectedId(copy.id);
+  };
+
+  const deleteSelected = () => {
+    if (!selectedId) return;
+    pushHistory();
+    setElements(prev => prev.filter(e => e.id !== selectedId));
+    setSelectedId(null);
+    setEditingTextId(null);
+  };
+
+  useEffect(() => {
+    if (category !== 'edit') return;
+    const onKeyDown = (e) => {
+      const tag = (e.target?.tagName || '').toUpperCase();
+      const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable;
+
+      if (e.key === 'Escape') {
+        if (editingTextId) { setEditingTextId(null); return; }
+        if (showShortcutsModal) { setShowShortcutsModal(false); return; }
+        setSelectedId(null);
+        setEditorTool('select');
+        return;
+      }
+
+      if (isTyping) return;
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+      if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        duplicateSelected();
+        return;
+      }
+
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+        e.preventDefault();
+        deleteSelected();
+        return;
+      }
+
+      if (e.key === 'Enter' && selectedId) {
+        const sel = elements.find(x => x.id === selectedId);
+        if (sel?.type === 'text') {
+          e.preventDefault();
+          setEditingTextId(sel.id);
+        }
+        return;
+      }
+
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && selectedId) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+        setElements(prev => prev.map(el => el.id === selectedId ? { ...el, x: el.x + dx, y: el.y + dy } : el));
+        return;
+      }
+
+      if (mod) return;
+
+      const k = e.key.toLowerCase();
+      const toolMap = {
+        v: 'select',
+        t: 'text',
+        r: 'rect',
+        o: 'circle',
+        c: 'circle',
+        l: 'line',
+        b: 'draw',
+        p: 'draw',
+        h: 'highlight',
+        x: 'redact',
+        f: 'form-text',
+        k: 'form-check'
+      };
+      if (toolMap[k]) {
+        e.preventDefault();
+        setEditorTool(toolMap[k]);
+        return;
+      }
+      if (k === 'g') { e.preventDefault(); setStudioPrefs(p => ({ ...p, showGrid: !p.showGrid })); return; }
+      if (k === ';') { e.preventDefault(); setStudioPrefs(p => ({ ...p, showGuides: !p.showGuides })); return; }
+      if (k === 's') { e.preventDefault(); setStudioPrefs(p => ({ ...p, snapToGrid: !p.snapToGrid })); return; }
+      if (e.key === '=' || e.key === '+') { e.preventDefault(); setZoom(z => Math.min(2.5, +(z + 0.15).toFixed(2))); return; }
+      if (e.key === '-') { e.preventDefault(); setZoom(z => Math.max(0.4, +(z - 0.15).toFixed(2))); return; }
+      if (e.key === '0') { e.preventDefault(); setZoom(1); return; }
+      if (e.key === '?') { e.preventDefault(); setShowShortcutsModal(s => !s); }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [category, selectedId, editingTextId, showShortcutsModal, elements, historyPast, historyFuture]);
+
   const updateSelected = (patch) => {
     if (!selectedId) return;
     setElements(prev => prev.map(el => el.id === selectedId ? { ...el, ...patch } : el));
@@ -802,8 +941,21 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
       const snap = (v) => studioPrefs.snapToGrid ? Math.round(v / (studioPrefs.gridSize || 20)) * (studioPrefs.gridSize || 20) : v;
       setElements(prev => prev.map(el => {
         if (el.id !== id) return el;
-        if (mode === 'resize') {
+        if (mode === 'resize' || mode === 'resize-br') {
           return { ...el, w: Math.max(20, snap(origW + dx)), h: Math.max(20, snap(origH + dy)) };
+        }
+        if (mode === 'resize-tr') {
+          const newH = Math.max(20, snap(origH - dy));
+          return { ...el, y: origY + (origH - newH), w: Math.max(20, snap(origW + dx)), h: newH };
+        }
+        if (mode === 'resize-bl') {
+          const newW = Math.max(20, snap(origW - dx));
+          return { ...el, x: origX + (origW - newW), w: newW, h: Math.max(20, snap(origH + dy)) };
+        }
+        if (mode === 'resize-tl') {
+          const newW = Math.max(20, snap(origW - dx));
+          const newH = Math.max(20, snap(origH - dy));
+          return { ...el, x: origX + (origW - newW), y: origY + (origH - newH), w: newW, h: newH };
         }
         return { ...el, x: snap(origX + dx), y: snap(origY + dy) };
       }));
@@ -1517,6 +1669,32 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                 >
                   <FiSettings size={13} /> Prefs
                 </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={handleUndo}
+                  disabled={historyPast.length === 0}
+                  title="Undo (Ctrl+Z)"
+                  style={{ padding: '5px 8px', fontSize: '11.5px', opacity: historyPast.length === 0 ? 0.45 : 1 }}
+                >
+                  <FiRotateCcw size={13} />
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={handleRedo}
+                  disabled={historyFuture.length === 0}
+                  title="Redo (Ctrl+Y)"
+                  style={{ padding: '5px 8px', fontSize: '11.5px', opacity: historyFuture.length === 0 ? 0.45 : 1 }}
+                >
+                  <FiRotateCw size={13} />
+                </button>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setShowShortcutsModal(true)}
+                  title="Keyboard Shortcuts (?)"
+                  style={{ padding: '5px 8px', fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                >
+                  <FiHelpCircle size={13} /> Keys
+                </button>
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -1533,16 +1711,16 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
             {/* Left Tool Dock */}
             <div style={{ borderRight: '1px solid var(--border-color)', padding: '10px 6px', display: 'flex', flexDirection: 'column', gap: '6px', background: 'var(--bg-grid)' }}>
               {[
-                { id: 'select', label: 'Select', icon: FiMove },
-                { id: 'text', label: 'Text', icon: FiType },
-                { id: 'rect', label: 'Box', icon: FiSquare },
-                { id: 'circle', label: 'Circle', icon: FiCircle },
-                { id: 'line', label: 'Line', icon: FiScissors },
-                { id: 'draw', label: 'Draw', icon: FiEdit3 },
-                { id: 'highlight', label: 'Annotate', icon: FiDroplet },
-                { id: 'redact', label: 'Redact', icon: FiEyeOff },
-                { id: 'form-text', label: 'Form', icon: FiFileText },
-                { id: 'form-check', label: 'Check', icon: FiCheckSquare }
+                { id: 'select', label: 'Select', key: 'V', icon: FiMove },
+                { id: 'text', label: 'Text', key: 'T', icon: FiType },
+                { id: 'rect', label: 'Box', key: 'R', icon: FiSquare },
+                { id: 'circle', label: 'Circle', key: 'O', icon: FiCircle },
+                { id: 'line', label: 'Line', key: 'L', icon: FiScissors },
+                { id: 'draw', label: 'Draw', key: 'B', icon: FiEdit3 },
+                { id: 'highlight', label: 'Annotate', key: 'H', icon: FiDroplet },
+                { id: 'redact', label: 'Redact', key: 'X', icon: FiEyeOff },
+                { id: 'form-text', label: 'Form', key: 'F', icon: FiFileText },
+                { id: 'form-check', label: 'Check', key: 'K', icon: FiCheckSquare }
               ].map(t => {
                 const Icon = t.icon;
                 const active = editorTool === t.id;
@@ -1550,8 +1728,9 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                   <button
                     key={t.id}
                     onClick={() => setEditorTool(t.id)}
-                    title={t.label}
+                    title={`${t.label} (${t.key})`}
                     style={{
+                      position: 'relative',
                       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
                       padding: '8px 4px', borderRadius: '10px', fontSize: '10px', fontWeight: '700',
                       border: active ? '1px solid var(--accent-color)' : '1px solid transparent',
@@ -1559,6 +1738,7 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                       color: active ? 'var(--accent-color)' : 'var(--text-muted)', cursor: 'pointer'
                     }}
                   >
+                    <span style={{ position: 'absolute', top: 3, right: 4, fontSize: '8.5px', opacity: 0.65 }}>{t.key}</span>
                     <Icon size={16} />
                     <span>{t.label}</span>
                   </button>
@@ -1659,13 +1839,18 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                 {currentPageElements.map(el => {
                   if (el.visible === false) return null;
                   const isSel = el.id === selectedId;
+                  const isHov = el.id === hoveredId && !isSel;
+                  const isEditing = editingTextId === el.id;
                   return (
                     <div
                       key={el.id}
+                      onMouseEnter={() => setHoveredId(el.id)}
+                      onMouseLeave={() => setHoveredId(h => h === el.id ? null : h)}
                       onMouseDown={(e) => {
                         e.stopPropagation();
                         setSelectedId(el.id);
                         if (editorTool === 'select') {
+                          pushHistory();
                           const pt = getStageCoords(e);
                           dragStateRef.current = { id: el.id, startX: pt.x, startY: pt.y, origX: el.x, origY: el.y, mode: 'move' };
                         }
@@ -1677,13 +1862,50 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                         width: el.w * zoom,
                         height: el.type === 'text' ? 'auto' : el.h * zoom,
                         minHeight: el.h * zoom,
-                        zIndex: isSel ? 20 : 10,
+                        zIndex: isEditing ? 30 : isSel ? 20 : 10,
                         opacity: el.opacity ?? 1,
                         transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
-                        outline: isSel ? '2px dashed #06b6d4' : 'none',
-                        cursor: editorTool === 'select' ? 'move' : 'inherit'
+                        outline: isEditing
+                          ? '2px solid #ec4899'
+                          : isSel
+                            ? '2px solid #06b6d4'
+                            : isHov
+                              ? '1.5px dashed rgba(6,182,212,0.8)'
+                              : 'none',
+                        boxShadow: isEditing
+                          ? '0 0 0 4px rgba(236,72,153,0.22)'
+                          : isSel
+                            ? '0 0 0 3px rgba(6,182,212,0.16)'
+                            : 'none',
+                        background: isHov && (!el.bgColor || el.bgColor === 'transparent')
+                          ? 'rgba(6,182,212,0.06)'
+                          : undefined,
+                        cursor: editorTool === 'select' ? 'move' : 'inherit',
+                        transition: 'outline 0.08s ease, box-shadow 0.08s ease'
                       }}
                     >
+                      {/* Active / Editing Badge (Canva / Photopea style) */}
+                      {(isSel || isEditing) && (
+                        <div
+                          style={{
+                            position: 'absolute',
+                            top: -21,
+                            left: 0,
+                            padding: '1px 7px',
+                            borderRadius: '4px',
+                            fontSize: '9.5px',
+                            fontWeight: '800',
+                            letterSpacing: '0.3px',
+                            color: '#ffffff',
+                            background: isEditing ? '#ec4899' : '#06b6d4',
+                            whiteSpace: 'nowrap',
+                            pointerEvents: 'none',
+                            boxShadow: '0 2px 6px rgba(0,0,0,0.25)'
+                          }}
+                        >
+                          {isEditing ? 'EDITING TEXT' : `${el.type.toUpperCase()} • ${Math.round(el.w)}×${Math.round(el.h)}`}
+                        </div>
+                      )}
                       {el.type === 'text' && (
                         editingTextId === el.id ? (
                           <textarea
@@ -1768,16 +1990,27 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                         <div style={{ width: '100%', height: '100%', border: '2px solid #3b82f6', background: 'rgba(59,130,246,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1d4ed8', fontWeight: 'bold' }}>✓</div>
                       )}
 
-                      {/* Resize Handle */}
+                      {/* 4-Corner Resize Handles (Canva / Photopea style) */}
                       {isSel && (
-                        <div
-                          onMouseDown={(e) => {
-                            e.stopPropagation();
-                            const pt = getStageCoords(e);
-                            dragStateRef.current = { id: el.id, startX: pt.x, startY: pt.y, origW: el.w, origH: el.h, mode: 'resize' };
-                          }}
-                          style={{ position: 'absolute', right: -5, bottom: -5, width: 10, height: 10, background: '#06b6d4', cursor: 'nwse-resize', borderRadius: '2px' }}
-                        />
+                        <>
+                          {[
+                            { mode: 'resize-tl', style: { left: -5, top: -5, cursor: 'nwse-resize' } },
+                            { mode: 'resize-tr', style: { right: -5, top: -5, cursor: 'nesw-resize' } },
+                            { mode: 'resize-bl', style: { left: -5, bottom: -5, cursor: 'nesw-resize' } },
+                            { mode: 'resize-br', style: { right: -5, bottom: -5, cursor: 'nwse-resize' } }
+                          ].map(h => (
+                            <div
+                              key={h.mode}
+                              onMouseDown={(e) => {
+                                e.stopPropagation();
+                                pushHistory();
+                                const pt = getStageCoords(e);
+                                dragStateRef.current = { id: el.id, startX: pt.x, startY: pt.y, origX: el.x, origY: el.y, origW: el.w, origH: el.h, mode: h.mode };
+                              }}
+                              style={{ position: 'absolute', width: 10, height: 10, background: '#ffffff', border: '2px solid #06b6d4', borderRadius: '2px', ...h.style }}
+                            />
+                          ))}
+                        </>
                       )}
                     </div>
                   );
@@ -1819,7 +2052,10 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', borderRadius: '12px', background: 'var(--bg-grid)', border: '1px solid var(--border-color)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: '12px', fontWeight: '800', textTransform: 'uppercase' }}>{selectedEl.type} Properties</span>
-                    <button onClick={() => { setElements(prev => prev.filter(e => e.id !== selectedEl.id)); setSelectedId(null); }} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}><FiTrash2 /></button>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                      <button onClick={duplicateSelected} title="Duplicate (Ctrl+D)" style={{ background: 'none', border: 'none', color: 'var(--accent-color)', cursor: 'pointer' }}><FiCopy /></button>
+                      <button onClick={deleteSelected} title="Delete (Del)" style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}><FiTrash2 /></button>
+                    </div>
                   </div>
 
                   {selectedEl.type === 'text' && (
@@ -1983,11 +2219,13 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
                     <div
                       key={el.id}
                       onClick={() => setSelectedId(el.id)}
+                      onMouseEnter={() => setHoveredId(el.id)}
+                      onMouseLeave={() => setHoveredId(h => h === el.id ? null : h)}
                       style={{
                         display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 8px',
                         borderRadius: '8px', fontSize: '11.5px', cursor: 'pointer',
-                        background: el.id === selectedId ? 'rgba(6, 182, 212, 0.16)' : 'var(--bg-card)',
-                        border: el.id === selectedId ? '1px solid var(--accent-color)' : '1px solid var(--border-color)'
+                        background: el.id === selectedId ? 'rgba(6, 182, 212, 0.16)' : el.id === hoveredId ? 'rgba(6, 182, 212, 0.08)' : 'var(--bg-card)',
+                        border: el.id === selectedId ? '1px solid var(--accent-color)' : el.id === hoveredId ? '1px dashed var(--accent-color)' : '1px solid var(--border-color)'
                       }}
                     >
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '120px' }}>
@@ -2303,6 +2541,45 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ─── Keyboard Shortcuts Modal ─────────────────────────────────────── */}
+      {showShortcutsModal && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div className="glass-panel" style={{ width: '100%', maxWidth: '520px', padding: '24px', borderRadius: '20px', border: '1px solid var(--border-color)', background: 'var(--bg-card)' }}>
+            <h3 style={{ margin: '0 0 14px 0', fontSize: '18px', fontWeight: '800' }}>Studio Keyboard Shortcuts (Canva / Photopea)</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 16px', fontSize: '12.5px' }}>
+              {[
+                ['V', 'Select / Move Tool'],
+                ['T', 'Text Tool'],
+                ['R', 'Rectangle / Box Tool'],
+                ['O / C', 'Circle / Ellipse Tool'],
+                ['L', 'Line Tool'],
+                ['B / P', 'Brush / Draw Tool'],
+                ['H', 'Highlight / Annotate'],
+                ['X', 'Redact Tool'],
+                ['F / K', 'Form Input / Check'],
+                ['Enter', 'Inline Edit Selected Text'],
+                ['Ctrl + D', 'Duplicate Layer'],
+                ['Ctrl + Z', 'Undo'],
+                ['Ctrl + Y', 'Redo'],
+                ['Del / Backspace', 'Delete Layer'],
+                ['Arrows / +Shift', 'Nudge 1px / 10px'],
+                ['G / ; / S', 'Grid / Guides / Snap'],
+                ['+ / - / 0', 'Zoom In / Out / 100%'],
+                ['Esc', 'Finish Edit / Deselect']
+              ].map(([k, desc]) => (
+                <div key={k} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 0', borderBottom: '1px solid var(--border-color)' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>{desc}</span>
+                  <kbd style={{ padding: '2px 7px', borderRadius: '5px', background: 'var(--bg-grid)', border: '1px solid var(--border-color)', fontSize: '11px', fontWeight: '700' }}>{k}</kbd>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '16px' }}>
+              <button className="btn btn-primary" onClick={() => setShowShortcutsModal(false)}>Close</button>
+            </div>
+          </div>
         </div>
       )}
 
