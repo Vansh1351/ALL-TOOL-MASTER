@@ -192,7 +192,7 @@ app.post('/api/download', async (req, res) => {
     }
 
     const outputPath = result;
-    let downloadFilename = path.basename(outputPath).replace(/^download_\d+_/, '');
+    let downloadFilename = path.basename(outputPath).replace(/^download_\d+_(?:[a-z0-9]+_)?/i, '');
     if (!downloadFilename || downloadFilename === `video.${targetFormat}`) {
       downloadFilename = `downloaded_video.${targetFormat}`;
     }

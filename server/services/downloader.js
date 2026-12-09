@@ -648,7 +648,7 @@ export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
     'https://api.cobalt.liubquanti.click'
   ];
 
-  const COBALT_TIMEOUT_MS = 6000;
+  const COBALT_TIMEOUT_MS = 4500;
 
   // Launch all instances in parallel; consume fastest winner immediately without waiting for slow/dead ones
   const inFlight = activeInstances.map(async (instance) => {
@@ -828,7 +828,7 @@ async function downloadYouTubeViaPiped(videoUrl, format, outputDir) {
 
   const hit = await Promise.any(pipedInstances.map(async (inst) => {
     const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 5500);
+    const t = setTimeout(() => controller.abort(), 3000);
     try {
       const res = await fetch(`${inst}/streams/${videoId}`, {
         headers: { 'User-Agent': 'Mozilla/5.0' },
