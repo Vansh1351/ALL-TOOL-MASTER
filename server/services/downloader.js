@@ -604,14 +604,12 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
   const activeInstances = [
     'https://api.cobalt.liubquanti.click',
-    'https://cobalt-api.meowing.de',
-    'https://nuko-c.meowing.de',
     'https://lime.clxxped.lol',
     'https://cobalt.alpha.wolfy.love',
     'https://rue-cobalt.xenon.zone'
   ];
 
-  const COBALT_TIMEOUT_MS = 5500;
+  const COBALT_TIMEOUT_MS = 22000;
 
   // Launch all instances in parallel; consume fastest winner immediately without waiting for slow/dead ones
   const inFlight = activeInstances.map(async (instance) => {
@@ -1002,16 +1000,14 @@ async function trySSSInstagram(postUrl) {
 async function tryCobaltForInstagram(postUrl) {
   const instaInstances = [
     'https://api.cobalt.liubquanti.click',
-    'https://cobalt-api.meowing.de',
     'https://lime.clxxped.lol',
-    'https://nuko-c.meowing.de',
     'https://cobalt.alpha.wolfy.love',
     'https://rue-cobalt.xenon.zone'
   ];
 
   const promises = instaInstances.map(async (instance) => {
     const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 7500);
+    const t = setTimeout(() => controller.abort(), 12000);
 
     try {
       const res = await fetch(`${instance}/`, {
