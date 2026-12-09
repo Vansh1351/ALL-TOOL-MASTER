@@ -1749,13 +1749,13 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
   const currentSubLabel = (TOOLS_BY_CATEGORY[category] || []).find(t => t.id === activeSubTool)?.label || activeSubTool;
 
   return (
-    <div className="container animate-fade-in pdf-suite-root" style={{ padding: '28px 0 60px 0' }}>
+    <div className="container animate-fade-in pdf-suite-root" style={{ maxWidth: category === 'edit' ? '1440px' : '1160px', margin: '0 auto', padding: '24px 20px 60px 20px' }}>
       {/* Top Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '22px', flexWrap: 'wrap', gap: '14px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '14px', padding: '18px 22px', borderRadius: '18px', background: 'linear-gradient(135deg, rgba(6,182,212,0.08), rgba(139,92,246,0.06))', border: '1px solid var(--border-color)' }}>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-            <span className="badge" style={{ fontSize: '10.5px', padding: '3px 9px' }}>ALL-IN-ONE PDF STUDIO</span>
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>100% Free • No Watermark</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+            <span className="badge" style={{ fontSize: '10.5px', padding: '3px 10px' }}>ALL-IN-ONE PDF STUDIO</span>
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>100% Free • No Watermark • Privacy-First</span>
           </div>
           <h1 style={{ fontSize: '26px', fontWeight: '800', margin: 0, letterSpacing: '-0.4px' }}>PDF Suite & Document Studio</h1>
           <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
@@ -1765,7 +1765,7 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
         <button
           onClick={() => { setView('dashboard'); setActiveTool(null); }}
           className="btn btn-secondary"
-          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', fontSize: '13px' }}
+          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '9px 16px', fontSize: '13px', borderRadius: '12px' }}
         >
           <FiArrowLeft size={14} /> Back to Dashboard
         </button>
@@ -1784,8 +1784,9 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
               key={cat.id}
               onClick={() => handleCategorySwitch(cat.id)}
               style={{
+                flex: '1 1 auto', justifyContent: 'center',
                 display: 'flex', alignItems: 'center', gap: '7px',
-                padding: '9px 14px', borderRadius: '11px', fontSize: '13px', fontWeight: '700',
+                padding: '10px 14px', borderRadius: '11px', fontSize: '13px', fontWeight: '700',
                 border: active ? '1px solid var(--accent-color)' : '1px solid transparent',
                 background: active ? 'var(--primary-gradient)' : 'transparent',
                 color: active ? '#fff' : 'var(--text-muted)', cursor: 'pointer',
@@ -1925,9 +1926,9 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
           </div>
 
           {/* Studio 3-Column Workspace */}
-          <div style={{ display: 'grid', gridTemplateColumns: '76px 1fr 290px', minHeight: '640px' }} className="studio-grid">
-            {/* Left Tool Dock */}
-            <div style={{ borderRight: '1px solid var(--border-color)', padding: '10px 6px', display: 'flex', flexDirection: 'column', gap: '6px', background: 'var(--bg-grid)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '116px 1fr 300px', minHeight: '640px' }} className="studio-grid">
+            {/* Left Tool Dock (2-column compact grid) */}
+            <div style={{ borderRight: '1px solid var(--border-color)', padding: '10px 6px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '5px', alignContent: 'start', background: 'var(--bg-grid)' }}>
               {[
                 { id: 'select', label: 'Select', key: 'V', icon: FiMove },
                 { id: 'text', label: 'Text', key: 'T', icon: FiType },
@@ -2539,18 +2540,24 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
         </div>
       ) : (
         /* ─── MODE B: STANDARD PDF OPERATIONS WORKSPACE ─────────────────────── */
-        <div className="glass-panel" style={{ padding: '28px', borderRadius: '20px', border: '1px solid var(--border-color)' }}>
-          <div style={{ marginBottom: '20px' }}>
-            <h2 style={{ fontSize: '20px', fontWeight: '800', marginBottom: '6px' }}>
-              {(TOOLS_BY_CATEGORY[category] || []).find(t => t.id === activeSubTool)?.label || activeSubTool}
-            </h2>
-            <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-              {activeSubTool === 'merge' && 'Upload 2 or more PDF files, reorder them, and merge into one clean PDF.'}
-              {activeSubTool === 'split' && 'Enter page ranges (e.g. 1-2, 3-5) to split your PDF into separate files.'}
-              {activeSubTool === 'organize-pages' && 'Visual page manager: rotate pages, toggle pages to remove/extract, and export.'}
-              {activeSubTool === 'ai-compare' && 'Upload 2 PDF files to generate a detailed AI comparison & diff report.'}
-              {activeSubTool === 'html-to-pdf' && 'Upload an HTML/TXT file or paste HTML/text below to convert into a formatted PDF.'}
-            </p>
+        <div className="glass-panel" style={{ padding: '28px', borderRadius: '20px', border: '1px solid var(--border-color)', boxShadow: '0 20px 50px rgba(0,0,0,0.28)' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '20px', paddingBottom: '16px', borderBottom: '1px solid var(--border-color)' }}>
+            <div>
+              <h2 style={{ fontSize: '21px', fontWeight: '800', margin: '0 0 6px 0' }}>
+                {(TOOLS_BY_CATEGORY[category] || []).find(t => t.id === activeSubTool)?.label || activeSubTool}
+              </h2>
+              <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: 0 }}>
+                {activeSubTool === 'merge' && 'Upload 2 or more PDF files, reorder them, and merge into one clean PDF.'}
+                {activeSubTool === 'split' && 'Enter page ranges (e.g. 1-2, 3-5) to split your PDF into separate files.'}
+                {activeSubTool === 'organize-pages' && 'Visual page manager: rotate pages, toggle pages to remove/extract, and export.'}
+                {activeSubTool === 'ai-compare' && 'Upload 2 PDF files to generate a detailed AI comparison & diff report.'}
+                {activeSubTool === 'html-to-pdf' && 'Upload an HTML/TXT file or paste HTML/text below to convert into a formatted PDF.'}
+                {!['merge', 'split', 'organize-pages', 'ai-compare', 'html-to-pdf'].includes(activeSubTool) && 'Upload your file below for instant, high-precision processing with zero watermarks.'}
+              </p>
+            </div>
+            <span style={{ fontSize: '11px', fontWeight: '700', padding: '5px 11px', borderRadius: '999px', background: 'rgba(6, 182, 212, 0.12)', color: 'var(--accent-color)', border: '1px solid rgba(6, 182, 212, 0.25)' }}>
+              Zero Watermark • Secure
+            </span>
           </div>
 
           {/* File Dropzone */}
@@ -2785,15 +2792,46 @@ export default function PDFSuite({ tool, setView, setActiveTool, addToast, incre
             </div>
           )}
 
-          {/* Process Button */}
-          <button
-            className="btn btn-primary"
-            disabled={status === 'processing'}
-            onClick={runStandardTool}
-            style={{ width: '100%', height: '48px', fontSize: '15px', fontWeight: '700' }}
-          >
-            {status === 'processing' ? 'Processing...' : `${currentSubLabel} →`}
-          </button>
+          {/* Process Action Bar */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginTop: '6px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+              {files.length > 0 ? `${files.length} file(s) ready to process` : 'Select or drop file(s) above to begin'}
+            </div>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              {files.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => { setFiles([]); setStatus('idle'); setDownloadUrl(null); setErrorMsg(''); }}
+                  style={{ height: '44px', padding: '0 18px', fontSize: '13px', fontWeight: '600' }}
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                className="btn btn-primary"
+                disabled={status === 'processing'}
+                onClick={runStandardTool}
+                style={{ minWidth: '230px', height: '44px', padding: '0 26px', fontSize: '14.5px', fontWeight: '700' }}
+              >
+                {status === 'processing' ? 'Processing...' : `${currentSubLabel} →`}
+              </button>
+            </div>
+          </div>
+
+          {/* Quick Trust & Feature Strip */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', marginTop: '22px', paddingTop: '18px', borderTop: '1px solid var(--border-color)' }}>
+            {[
+              ['Instant & Free', 'No signup, no limits, zero watermarks.'],
+              ['High Precision', 'Preserves vector quality, fonts & layout.'],
+              ['Edit Studio Ready', 'Switch to Edit Studio anytime for Magic Text & Retouch.']
+            ].map(([title, desc]) => (
+              <div key={title} style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--bg-grid)', border: '1px solid var(--border-color)' }}>
+                <div style={{ fontSize: '12px', fontWeight: '800', marginBottom: '2px' }}>{title}</div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{desc}</div>
+              </div>
+            ))}
+          </div>
 
           {/* Error Display */}
           {status === 'error' && (
