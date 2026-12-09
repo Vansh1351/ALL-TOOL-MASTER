@@ -283,7 +283,8 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     '-N', '8',                      // 8 concurrent parallel streams (blazing fast download speed!)
     '--buffer-size', '16M',          // 16MB socket buffer for sustained high throughput
     '--http-chunk-size', '10M',      // 10MB chunk size to eliminate overhead
-    '--socket-timeout', '10',
+    '--socket-timeout', '15',
+    '--retries', '2',
     '--js-runtimes', 'node'
   ];
 
@@ -371,7 +372,8 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
           const hasParam = [
             '-f', '-S', '-o',
             '--cookies', '--extractor-args', '--cookies-from-browser', '--proxy',
-            '--remux-video', '--merge-output-format', '--audio-format', '--audio-quality'
+            '--remux-video', '--merge-output-format', '--audio-format', '--audio-quality',
+            '--impersonate', '--socket-timeout', '--retries'
           ].includes(argList[i]);
           if (hasParam) {
             i++;
@@ -415,6 +417,9 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
       const cookieWebArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
       cookieWebArgs.push('--extractor-args', 'youtube:player_client=mweb,web_safari');
       addAttempt("With cookies (mweb/safari)", cookieWebArgs, true);
+
+      const cookieAutoArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
+      addAttempt("With cookies (auto client)", cookieAutoArgs, true);
     }
 
     // 1. Primary Direct Client (Keeps optimized format & -N 8 multi-threading)
@@ -478,13 +483,15 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 
     let currentAttemptIndex = 0;
     let lastErrorMsg = '';
+    const attemptErrors = [];
     let proxyIsDead = false;
     let cookiesAreInvalid = false;
 
     const runNextAttempt = (triedBrowserCookies = false) => {
       if (currentAttemptIndex >= uniqueAttempts.length) {
         const extra = cookiesAreInvalid ? ' (YOUTUBE_COOKIES expired/rotated by Google)' : '';
-        return reject(new Error(`All yt-dlp fallback attempts failed${extra}. Last error: ${lastErrorMsg}`));
+        const summary = attemptErrors.length > 0 ? attemptErrors.join(' | ') : lastErrorMsg;
+        return reject(new Error(`All yt-dlp fallback attempts failed${extra}: ${summary}`));
       }
 
       const attempt = uniqueAttempts[currentAttemptIndex];
@@ -501,10 +508,10 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 
       console.log(`[Attempt ${currentAttemptIndex + 1}/${uniqueAttempts.length}] Running: ${attempt.name}`);
 
-      // Give cookie/proxy attempts 35s to download & remux; fail fast (12s) for unauthenticated fallbacks
+      // Allow enough time for PO Token generation + 15s socket retries
       const hasCookiesArg = attempt.args.includes('--cookies');
       const hasProxyArg = attempt.args.includes('--proxy') && attempt.args[attempt.args.indexOf('--proxy') + 1];
-      const execTimeout = options.singleAttempt ? 12000 : ((hasCookiesArg || hasProxyArg) ? 35000 : 12000);
+      const execTimeout = options.singleAttempt ? 20000 : ((hasCookiesArg || hasProxyArg) ? 35000 : 25000);
       
       const childEnv = { ...process.env };
       if (options.useProxy !== true || proxyIsDead) {
@@ -521,6 +528,8 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
           const rawErr = (stderr || error.message).trim();
           const errMessage = rawErr.replace(/(https?:\/\/)([^:@\s]+):([^@\s]+)@/gi, '$1***:***@');
           lastErrorMsg = errMessage;
+          const shortErr = (errMessage.split(/\r?\n/).find(l => /error:/i.test(l)) || errMessage.split(/\r?\n/)[0] || errMessage).slice(0, 220);
+          attemptErrors.push(`[${attempt.name}] ${shortErr}`);
           console.error(`Attempt "${attempt.name}" failed:`, errMessage);
 
           const lowerStderr = (stderr || '').toLowerCase();
