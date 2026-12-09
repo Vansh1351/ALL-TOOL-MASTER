@@ -414,12 +414,12 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
         : ['-f', quality === '720p' ? 'bv*[height<=720]+ba/b[height<=720]/bv*+ba/b' : quality === '480p' ? 'bv*[height<=480]+ba/b[height<=480]/bv*+ba/b' : quality === '360p' ? 'bv*[height<=360]+ba/b[height<=360]/bv*+ba/b' : 'bv*+ba/b', '--merge-output-format', 'mp4'];
 
       const cookieWebArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
-      cookieWebArgs.push('--extractor-args', 'youtube:player_client=web_embedded,tv,default');
-      addAttempt("With cookies (embedded/tv)", cookieWebArgs, true);
+      cookieWebArgs.push('--extractor-args', 'youtube:player_client=mweb,default');
+      addAttempt("With cookies (mweb)", cookieWebArgs, true);
 
       const cookieSafariArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
-      cookieSafariArgs.push('--extractor-args', 'youtube:player_client=web_safari,default');
-      addAttempt("With cookies (web_safari)", cookieSafariArgs, true);
+      cookieSafariArgs.push('--extractor-args', 'youtube:player_client=tv,web_safari');
+      addAttempt("With cookies (tv/web_safari)", cookieSafariArgs, true);
     }
 
     // 1. Primary Direct Client (Keeps optimized format & -N 8 multi-threading)
@@ -427,8 +427,8 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
       ...filterArgs([...baseArgs], ['--proxy'])
     ];
     if (isYouTube) {
-      // Use android_vr & web_embedded clients which bypass datacenter bot challenges
-      attempt1Args.push('--extractor-args', 'youtube:player_client=android_vr,web_embedded,ios');
+      // With bgutil PO Token provider on 127.0.0.1:4416, mweb + android_vr + ios work cleanly
+      attempt1Args.push('--extractor-args', 'youtube:player_client=mweb,android_vr,ios');
     }
     addAttempt(isYouTube ? "Mobile client (direct)" : "Universal direct client", attempt1Args, true);
 
@@ -633,10 +633,7 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 
 export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
   const activeInstances = [
-    'https://api.cobalt.liubquanti.click',
-    'https://lime.clxxped.lol',
-    'https://cobalt.alpha.wolfy.love',
-    'https://rue-cobalt.xenon.zone'
+    'https://api.cobalt.liubquanti.click'
   ];
 
   const COBALT_TIMEOUT_MS = 22000;
