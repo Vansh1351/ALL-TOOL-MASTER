@@ -124,6 +124,8 @@ app.post('/api/convert', upload.single('file'), async (req, res) => {
  * URL Downloader API
  */
 app.post('/api/download', async (req, res) => {
+  req.setTimeout(300000);
+  res.setTimeout(300000);
   const { url, format, quality } = req.body;
   if (!url) {
     return res.status(400).json({ error: "URL is required." });
@@ -150,13 +152,17 @@ app.post('/api/download', async (req, res) => {
         console.error("Download cleanup error:", e);
       }
       if (global.gc) { try { global.gc(); } catch (e) {} }
-      if (err) console.error("Error sending downloaded file:", err);
+      if (err && err.code !== 'EPIPE' && err.code !== 'ECONNABORTED') {
+        console.error("Error sending downloaded file:", err);
+      }
     });
 
   } catch (error) {
     console.error("Download failed:", error);
     if (global.gc) { try { global.gc(); } catch (e) {} }
-    res.status(400).json({ error: `Download failed: ${error.message}` });
+    if (!res.headersSent) {
+      res.status(400).json({ error: `Download failed: ${error.message}` });
+    }
   }
 });
 

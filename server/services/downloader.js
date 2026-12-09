@@ -406,8 +406,8 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
       ...filterArgs([...baseArgs], ['--proxy'])
     ];
     if (isYouTube) {
-      // Use android_creator & ios clients which bypass datacenter bot challenges
-      attempt1Args.push('--extractor-args', 'youtube:player_client=android_creator,ios');
+      // Use android_vr & web_embedded clients which bypass datacenter bot challenges
+      attempt1Args.push('--extractor-args', 'youtube:player_client=android_vr,web_embedded,ios');
     }
     addAttempt(isYouTube ? "Mobile client (direct)" : "Universal direct client", attempt1Args, true);
 
@@ -416,7 +416,7 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
       ...filterArgs([...baseArgs], ['--proxy'])
     ];
     if (isYouTube) {
-      attempt2Args.push('--extractor-args', 'youtube:player_client=tv_embedded,mweb');
+      attempt2Args.push('--extractor-args', 'youtube:player_client=tv,mweb');
     }
     addAttempt("Universal fallback client", attempt2Args, true);
 
@@ -601,13 +601,17 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 
 export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
   const activeInstances = [
-    'https://rue-cobalt.xenon.zone',      // Active & blazing fast (0.3s response)
-    'https://api.cobalt.liubquanti.click', // Active & high uptime
+    'https://api.cobalt.liubquanti.click',
+    'https://cobalt-api.meowing.de',
+    'https://nuko-c.meowing.de',
+    'https://lime.clxxped.lol',
+    'https://cobalt.alpha.wolfy.love',
+    'https://rue-cobalt.xenon.zone'
   ];
 
-  const COBALT_TIMEOUT_MS = 18000; // 18s timeout for Cobalt parallel stream resolution
-  
-  // 1. Resolve media URL using the fastest working instance in parallel
+  const COBALT_TIMEOUT_MS = 14000;
+
+  // 1. Resolve media URLs across all instances in parallel (so we can fall back if one returns 0 bytes)
   const promises = activeInstances.map(async (instance) => {
     const endpoint = `${instance.replace(/\/+$/, '')}/`;
     const body = {
@@ -655,89 +659,130 @@ export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
     }
   });
 
-  let mediaUrl;
-  let chosenInstance;
-  try {
-    const result = await Promise.any(promises);
-    mediaUrl = result.mediaUrl;
-    chosenInstance = result.instance;
-    console.log(`Cobalt resolved media URL via ${chosenInstance}: ${mediaUrl}`);
-  } catch (err) {
-    throw new Error(`All parallel Cobalt instances failed. Errors: ${err.errors?.map(e => e.message).join(', ') || err.message}`);
+  const settled = await Promise.allSettled(promises);
+  const candidates = settled.filter(s => s.status === 'fulfilled').map(s => s.value);
+  if (candidates.length === 0) {
+    const errs = settled.filter(s => s.status === 'rejected').map(s => s.reason?.message).slice(0, 4).join(', ');
+    throw new Error(`All parallel Cobalt instances failed. Errors: ${errs}`);
   }
 
-  // 2. Fetch the file from the returned media URL and stream it to outputDir
-  try {
-    const dlController = new AbortController();
-    const dlTimeout = setTimeout(() => dlController.abort(), 120000); // 2 min timeout for downloading
+  let lastStreamErr = null;
+  for (const { mediaUrl, instance: chosenInstance } of candidates) {
+    console.log(`Cobalt resolved media URL via ${chosenInstance}: ${mediaUrl}`);
+    try {
+      const dlController = new AbortController();
+      const dlTimeout = setTimeout(() => dlController.abort(), 120000);
 
-    const fileRes = await fetch(mediaUrl, { 
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
-        'Referer': chosenInstance
-      },
-      signal: dlController.signal 
-    });
-    clearTimeout(dlTimeout);
+      const fileRes = await fetch(mediaUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
+          'Referer': chosenInstance
+        },
+        signal: dlController.signal
+      });
+      clearTimeout(dlTimeout);
 
-    if (!fileRes.ok) {
-      throw new Error(`Failed to fetch media file: ${fileRes.statusText}`);
-    }
+      if (!fileRes.ok) {
+        throw new Error(`Failed to fetch media file: ${fileRes.statusText}`);
+      }
 
-    // Try to extract the real filename from Content-Disposition header
-    const cd = fileRes.headers.get('content-disposition');
-    let filename = null;
-    let ext = format === 'mp3' ? '.mp3' : '.mp4';
-    if (cd) {
-      const match = cd.match(/filename[*]?=["']?(?:UTF-8'')?([^"';\n]+)["']?/i);
-      if (match) {
-        let fname = decodeURIComponent(match[1]).trim();
-        // Remove any path components for safety
-        fname = fname.replace(/^.*[\/\\]/, '');
-        if (fname) {
-          filename = fname;
-          const lastDot = fname.lastIndexOf('.');
-          if (lastDot !== -1) {
-            ext = fname.substring(lastDot);
+      const cd = fileRes.headers.get('content-disposition');
+      let filename = null;
+      let ext = format === 'mp3' ? '.mp3' : '.mp4';
+      if (cd) {
+        const match = cd.match(/filename[*]?=["']?(?:UTF-8'')?([^"';\n]+)["']?/i);
+        if (match) {
+          let fname = decodeURIComponent(match[1]).trim().replace(/^.*[\/\\]/, '');
+          if (fname) {
+            filename = fname;
+            const lastDot = fname.lastIndexOf('.');
+            if (lastDot !== -1) ext = fname.substring(lastDot);
           }
         }
       }
+
+      const safeFilename = filename
+        ? filename.replace(/[<>:"\/\\|?*\x00-\x1F]/g, '_').trim()
+        : `video${ext}`;
+      const finalPath = path.join(outputDir, `download_${Date.now()}_${safeFilename}`);
+
+      const arrayBuffer = await fileRes.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      fs.writeFileSync(finalPath, buffer);
+
+      console.log(`Successfully saved Cobalt download from ${chosenInstance} to ${finalPath} (${(buffer.length / 1024 / 1024).toFixed(2)} MB)`);
+
+      if (buffer.length === 0) {
+        console.error(`Cobalt download produced a 0-byte file: ${finalPath}`);
+        try { fs.unlinkSync(finalPath); } catch {}
+        throw new Error('Download produced a 0-byte file. The media may be unavailable or the download service timed out.');
+      }
+
+      const isImage = /\.(jpg|jpeg|png|webp|gif|heic)$/i.test(finalPath);
+      if (format !== 'mp3' && isImage) {
+        console.warn(`Cobalt returned an image (${safeFilename}) instead of a video. Rejecting Cobalt result.`);
+        try { fs.unlinkSync(finalPath); } catch {}
+        throw new Error('Cobalt returned an image instead of a video.');
+      }
+
+      console.log(`Cobalt download verified: ${(buffer.length / 1024 / 1024).toFixed(2)} MB`);
+      return finalPath;
+    } catch (err) {
+      console.warn(`Cobalt tunnel from ${chosenInstance} failed (${err.message}), trying next if available...`);
+      lastStreamErr = err;
     }
-
-    // Use the real filename from the platform, or fall back to generic
-    const safeFilename = filename 
-      ? filename.replace(/[<>:"\/\\|?*\x00-\x1F]/g, '_').trim()
-      : `video${ext}`;
-    const finalPath = path.join(outputDir, `download_${Date.now()}_${safeFilename}`);
-    
-    // Direct arrayBuffer write: instant, memory-efficient for web delivery, zero stream hang
-    const arrayBuffer = await fileRes.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    fs.writeFileSync(finalPath, buffer);
-
-    console.log(`Successfully saved Cobalt download from ${chosenInstance} to ${finalPath} (${(buffer.length / 1024 / 1024).toFixed(2)} MB)`);
-
-    // Verify the downloaded file is not 0 bytes
-    if (buffer.length === 0) {
-      console.error(`Cobalt download produced a 0-byte file: ${finalPath}`);
-      try { fs.unlinkSync(finalPath); } catch {}
-      throw new Error('Download produced a 0-byte file. The media may be unavailable or the download service timed out.');
-    }
-
-    // If a video format was requested (not mp3), but Cobalt returned a static image (e.g. cover photo/thumbnail), reject it to trigger yt-dlp fallback
-    const isImage = /\.(jpg|jpeg|png|webp|gif|heic)$/i.test(finalPath);
-    if (format !== 'mp3' && isImage) {
-      console.warn(`Cobalt returned an image (${safeFilename}) instead of a video. Rejecting Cobalt result to trigger yt-dlp fallback.`);
-      try { fs.unlinkSync(finalPath); } catch {}
-      throw new Error('Cobalt returned an image instead of a video.');
-    }
-
-    console.log(`Cobalt download verified: ${(buffer.length / 1024 / 1024).toFixed(2)} MB`);
-    return finalPath;
-  } catch (err) {
-    console.error(`Cobalt download step failed:`, err.message);
-    throw err;
   }
+  throw lastStreamErr || new Error('All Cobalt tunnels failed.');
+}
+
+async function downloadYouTubeViaPiped(videoUrl, format, outputDir) {
+  const m = videoUrl.match(/(?:v=|youtu\.be\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+  if (!m) throw new Error('Not a valid YouTube ID');
+  const videoId = m[1];
+  const pipedInstances = [
+    'https://pipedapi.kavin.rocks',
+    'https://pipedapi.adminforge.de',
+    'https://api.piped.yt'
+  ];
+
+  const settled = await Promise.allSettled(pipedInstances.map(async (inst) => {
+    const controller = new AbortController();
+    const t = setTimeout(() => controller.abort(), 9000);
+    try {
+      const res = await fetch(`${inst}/streams/${videoId}`, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: controller.signal
+      });
+      clearTimeout(t);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (format === 'mp3') {
+        const audio = (data.audioStreams || []).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
+        if (!audio?.url) throw new Error('No audio stream');
+        return { streamUrl: audio.url, ext: '.m4a', title: data.title || videoId };
+      }
+      const muxed = (data.videoStreams || []).filter(s => !s.videoOnly && s.url).sort((a, b) => parseInt(b.quality || '0') - parseInt(a.quality || '0'))[0];
+      if (!muxed?.url) throw new Error('No muxed video stream');
+      return { streamUrl: muxed.url, ext: '.mp4', title: data.title || videoId };
+    } catch (e) {
+      clearTimeout(t);
+      throw e;
+    }
+  }));
+
+  const hit = settled.find(s => s.status === 'fulfilled')?.value;
+  if (!hit) throw new Error('Piped API instances unavailable');
+
+  const fileRes = await fetch(hit.streamUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (!fileRes.ok) throw new Error(`Piped stream HTTP ${fileRes.status}`);
+  const buf = Buffer.from(await fileRes.arrayBuffer());
+  if (buf.length === 0) throw new Error('Piped stream returned 0 bytes');
+
+  const safeTitle = hit.title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 60) || videoId;
+  const outPath = path.join(outputDir, `download_${Date.now()}_${safeTitle}${hit.ext}`);
+  fs.writeFileSync(outPath, buf);
+  console.log(`[Piped] Downloaded ${safeTitle}${hit.ext} (${(buf.length / 1024 / 1024).toFixed(2)} MB)`);
+  return outPath;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -892,6 +937,8 @@ async function trySSSInstagram(postUrl) {
  */
 async function tryCobaltForInstagram(postUrl) {
   const instaInstances = [
+    'https://api.cobalt.liubquanti.click',
+    'https://cobalt-api.meowing.de',
     'https://lime.clxxped.lol',
     'https://nuko-c.meowing.de',
     'https://cobalt.alpha.wolfy.love',
@@ -900,14 +947,15 @@ async function tryCobaltForInstagram(postUrl) {
 
   const promises = instaInstances.map(async (instance) => {
     const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 4000);
+    const t = setTimeout(() => controller.abort(), 7500);
 
     try {
       const res = await fetch(`${instance}/`, {
         method: 'POST',
         headers: {
           'Accept': 'application/json',
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36'
         },
         body: JSON.stringify({
           url: postUrl,
@@ -923,9 +971,10 @@ async function tryCobaltForInstagram(postUrl) {
 
       const json = await res.json();
       if (json.status === 'error') throw new Error(json.error?.code || 'error');
-      if (!json.url) throw new Error('no url');
+      const mediaUrl = json.url || (Array.isArray(json.picker) && json.picker[0]?.url);
+      if (!mediaUrl) throw new Error('no url');
 
-      return json.url;
+      return mediaUrl;
     } catch (err) {
       clearTimeout(t);
       throw err;
@@ -958,9 +1007,9 @@ async function downloadInstagram(postUrl, format, outputDir) {
   let winningScraper;
 
   try {
-    console.log(`[Instagram] Launching parallel scrapers (3.5s max)...`);
+    console.log(`[Instagram] Launching parallel scrapers (8.5s max)...`);
     const promises = scrapers.map(async (scraper) => {
-      const url = await withHardTimeout(scraper.fn(), 3500, scraper.name);
+      const url = await withHardTimeout(scraper.fn(), 8500, scraper.name);
       return { url, name: scraper.name };
     });
 
@@ -1161,6 +1210,12 @@ function normalizeUrl(rawUrl) {
     return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
   }
 
+  // Strip tracking query params from Instagram URLs (e.g. ?dmpr=..., ?igsh=...)
+  const igMatch = clean.match(/https?:\/\/(?:www\.)?instagram\.com\/(p|reel|reels|tv)\/([A-Za-z0-9_-]+)/);
+  if (igMatch) {
+    return `https://www.instagram.com/${igMatch[1]}/${igMatch[2]}/`;
+  }
+
   // Normalize YouTube shortlinks
   const match = clean.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/))([a-zA-Z0-9_-]{11})/);
   if (match) {
@@ -1203,13 +1258,23 @@ export async function downloadMedia(rawUrl, format, quality, outputDir) {
     }
   }
 
-  // ── High-Speed Dual-Engine: Cobalt priority (1-2s response) with multi-threaded yt-dlp fallback ──
+  // ── High-Speed Dual-Engine: Cobalt priority -> Piped YouTube fallback -> multi-threaded yt-dlp ──
   try {
     console.log('[Media Engine] Attempting ultra-fast Cobalt resolver (priority)...');
     const filePath = await downloadWithCobalt(url, format, quality, outputDir);
     return filePath;
   } catch (cobaltError) {
-    console.warn(`[Media Engine] Cobalt resolver unavailable (${cobaltError.message}). Falling back to multi-threaded yt-dlp...`);
+    if (url.includes('youtube.com') || url.includes('youtu.be')) {
+      try {
+        console.warn(`[Media Engine] Cobalt unavailable (${cobaltError.message}). Trying Piped API fallback...`);
+        const pipedPath = await downloadYouTubeViaPiped(url, format, outputDir);
+        return pipedPath;
+      } catch (pipedErr) {
+        console.warn(`[Media Engine] Piped fallback failed (${pipedErr.message}). Falling back to yt-dlp...`);
+      }
+    } else {
+      console.warn(`[Media Engine] Cobalt resolver unavailable (${cobaltError.message}). Falling back to multi-threaded yt-dlp...`);
+    }
     try {
       const filePath = await downloadMediaWithYtdlp(url, format, quality, outputDir);
       return filePath;
