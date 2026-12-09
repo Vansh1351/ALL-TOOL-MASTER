@@ -507,10 +507,10 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 
       console.log(`[Attempt ${currentAttemptIndex + 1}/${uniqueAttempts.length}] Running: ${attempt.name}`);
 
-      // Allow enough time for PO Token generation + 15s socket retries
+      // Allow up to 75s for cookie/proxy attempts to finish downloading + ffmpeg merging; fail fast (15s) for cookie-less fallbacks
       const hasCookiesArg = attempt.args.includes('--cookies');
       const hasProxyArg = attempt.args.includes('--proxy') && attempt.args[attempt.args.indexOf('--proxy') + 1];
-      const execTimeout = options.singleAttempt ? 20000 : ((hasCookiesArg || hasProxyArg) ? 35000 : 25000);
+      const execTimeout = options.singleAttempt ? 25000 : ((hasCookiesArg || hasProxyArg) ? 75000 : 15000);
       
       const childEnv = { ...process.env };
       if (options.useProxy !== true || proxyIsDead) {
