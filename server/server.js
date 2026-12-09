@@ -137,8 +137,31 @@ app.post('/api/download', async (req, res) => {
   console.log(`Starting download for URL: ${url} (Format: ${targetFormat}, Quality: ${targetQuality})`);
 
   try {
-    const outputPath = await downloadMedia(url, targetFormat, targetQuality, uploadsDir);
-    
+    const result = await downloadMedia(url, targetFormat, targetQuality, uploadsDir);
+
+    if (result && typeof result === 'object' && result.stream) {
+      let downloadFilename = (result.filename || `downloaded_video.${targetFormat}`)
+        .replace(/[<>:"\/\\|?*\x00-\x1F]/g, '_')
+        .trim();
+      res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
+      res.setHeader('Content-Type', result.contentType || 'application/octet-stream');
+      if (result.contentLength) res.setHeader('Content-Length', result.contentLength);
+
+      result.stream.on('error', (err) => {
+        if (err.code !== 'EPIPE' && err.code !== 'ECONNABORTED') {
+          console.error('Stream error:', err);
+        }
+        if (!res.headersSent) res.status(500).end();
+        else res.destroy();
+      });
+      res.on('close', () => {
+        if (!result.stream.destroyed) result.stream.destroy();
+      });
+      result.stream.pipe(res);
+      return;
+    }
+
+    const outputPath = result;
     let downloadFilename = path.basename(outputPath).replace(/^download_\d+_/, '');
     if (!downloadFilename || downloadFilename === `video.${targetFormat}`) {
       downloadFilename = `downloaded_video.${targetFormat}`;

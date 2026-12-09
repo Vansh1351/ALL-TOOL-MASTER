@@ -425,8 +425,10 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
       addAttempt("With cookies (direct)", addCookies(filterArgs([...baseArgs], ['--proxy'])), false);
     }
 
-    // 4. Default client (DIRECT)
-    addAttempt("Default client (direct)", filterArgs([...baseArgs], ['--proxy']), false);
+    // 4. Default client (DIRECT) - only if not YouTube or cookies exist (avoids redundant 10s bot-block retry)
+    if (!isYouTube || resolvedCookiesPath) {
+      addAttempt("Default client (direct)", filterArgs([...baseArgs], ['--proxy']), false);
+    }
 
     // 5. Proxy fallback (only if explicitly enabled in options)
     if (options.useProxy === true && getSanitizedProxyUrl()) {
@@ -474,7 +476,7 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
       console.log(`[Attempt ${currentAttemptIndex + 1}/${uniqueAttempts.length}] Running: ${attempt.name}`);
 
       // Fast timeout per attempt so engine fails over rapidly rather than hanging
-      const execTimeout = options.singleAttempt ? 15000 : 25000;
+      const execTimeout = options.singleAttempt ? 12000 : 15000;
       
       const childEnv = { ...process.env };
       if (options.useProxy !== true || proxyIsDead) {
@@ -652,22 +654,15 @@ export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
     }
   });
 
-  // Track each promise's result as it settles so we can try the 1st winner in ~0.3s, and only wait for others if it fails
-  const tryDownloadCandidate = async ({ mediaUrl, instance: chosenInstance }) => {
-    console.log(`Cobalt resolved media URL via ${chosenInstance}: ${mediaUrl}`);
-    const dlController = new AbortController();
-    const dlTimeout = setTimeout(() => dlController.abort(), 90000);
-
-    const fileRes = await fetch(mediaUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
-        'Referer': chosenInstance
-      },
-      signal: dlController.signal
-    });
-    clearTimeout(dlTimeout);
-
-    if (!fileRes.ok) throw new Error(`Failed to fetch media file: ${fileRes.statusText}`);
+  const createVerifiedStreamResult = async (fileRes, fallbackName, format) => {
+    const contentLength = fileRes.headers.get('content-length');
+    if (contentLength === '0') {
+      throw new Error('Download produced a 0-byte file.');
+    }
+    const contentType = fileRes.headers.get('content-type') || (format === 'mp3' ? 'audio/mpeg' : 'video/mp4');
+    if (format !== 'mp3' && contentType.startsWith('image/')) {
+      throw new Error('Cobalt returned an image instead of a video.');
+    }
 
     const cd = fileRes.headers.get('content-disposition');
     let filename = null;
@@ -684,28 +679,69 @@ export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
       }
     }
 
-    const safeFilename = filename
-      ? filename.replace(/[<>:"\/\\|?*\x00-\x1F]/g, '_').trim()
-      : `video${ext}`;
-    const finalPath = path.join(outputDir, `download_${Date.now()}_${safeFilename}`);
+    const safeFilename = (filename || fallbackName || `video${ext}`)
+      .replace(/[<>:"\/\\|?*\x00-\x1F]/g, '_')
+      .trim();
 
-    const arrayBuffer = await fileRes.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    fs.writeFileSync(finalPath, buffer);
-
-    if (buffer.length === 0) {
-      try { fs.unlinkSync(finalPath); } catch {}
-      throw new Error('Download produced a 0-byte file.');
-    }
-
-    const isImage = /\.(jpg|jpeg|png|webp|gif|heic)$/i.test(finalPath);
-    if (format !== 'mp3' && isImage) {
-      try { fs.unlinkSync(finalPath); } catch {}
+    if (format !== 'mp3' && /\.(jpg|jpeg|png|webp|gif|heic)$/i.test(safeFilename)) {
       throw new Error('Cobalt returned an image instead of a video.');
     }
 
-    console.log(`Cobalt download verified from ${chosenInstance}: ${(buffer.length / 1024 / 1024).toFixed(2)} MB`);
-    return finalPath;
+    if (!fileRes.body) throw new Error('Empty response body.');
+    const reader = fileRes.body.getReader();
+    const { done, value: firstChunk } = await reader.read();
+    if (done || !firstChunk || firstChunk.length === 0) {
+      try { await reader.cancel(); } catch {}
+      throw new Error('Download produced a 0-byte file.');
+    }
+
+    let sentFirst = false;
+    const stream = new Readable({
+      async read() {
+        try {
+          if (!sentFirst) {
+            sentFirst = true;
+            this.push(Buffer.from(firstChunk));
+            return;
+          }
+          const { done: d, value } = await reader.read();
+          if (d) {
+            this.push(null);
+          } else {
+            this.push(Buffer.from(value));
+          }
+        } catch (err) {
+          this.destroy(err);
+        }
+      },
+      destroy(err, cb) {
+        reader.cancel().catch(() => {}).finally(() => cb(err));
+      }
+    });
+
+    return { stream, filename: safeFilename, contentType, contentLength };
+  };
+
+  // Track each promise's result as it settles so we can try the 1st winner in ~0.3s, and only wait for others if it fails
+  const tryDownloadCandidate = async ({ mediaUrl, instance: chosenInstance }) => {
+    console.log(`Cobalt resolved media URL via ${chosenInstance}: ${mediaUrl}`);
+    const dlController = new AbortController();
+    const dlTimeout = setTimeout(() => dlController.abort(), 20000);
+
+    const fileRes = await fetch(mediaUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
+        'Referer': chosenInstance
+      },
+      signal: dlController.signal
+    });
+    clearTimeout(dlTimeout);
+
+    if (!fileRes.ok) throw new Error(`Failed to fetch media file: ${fileRes.statusText}`);
+
+    const streamRes = await createVerifiedStreamResult(fileRes, null, format);
+    console.log(`Cobalt streaming directly from ${chosenInstance} (${streamRes.filename})`);
+    return streamRes;
   };
 
   let firstWinner;
@@ -771,14 +807,32 @@ async function downloadYouTubeViaPiped(videoUrl, format, outputDir) {
 
   const fileRes = await fetch(hit.streamUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
   if (!fileRes.ok) throw new Error(`Piped stream HTTP ${fileRes.status}`);
-  const buf = Buffer.from(await fileRes.arrayBuffer());
-  if (buf.length === 0) throw new Error('Piped stream returned 0 bytes');
-
+  if (!fileRes.body) throw new Error('Piped stream empty');
+  const reader = fileRes.body.getReader();
+  const { done, value: firstChunk } = await reader.read();
+  if (done || !firstChunk || firstChunk.length === 0) {
+    try { await reader.cancel(); } catch {}
+    throw new Error('Piped stream returned 0 bytes');
+  }
+  let sentFirst = false;
+  const stream = new Readable({
+    async read() {
+      try {
+        if (!sentFirst) { sentFirst = true; this.push(Buffer.from(firstChunk)); return; }
+        const { done: d, value } = await reader.read();
+        this.push(d ? null : Buffer.from(value));
+      } catch (err) { this.destroy(err); }
+    },
+    destroy(err, cb) { reader.cancel().catch(() => {}).finally(() => cb(err)); }
+  });
   const safeTitle = hit.title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 60) || videoId;
-  const outPath = path.join(outputDir, `download_${Date.now()}_${safeTitle}${hit.ext}`);
-  fs.writeFileSync(outPath, buf);
-  console.log(`[Piped] Downloaded ${safeTitle}${hit.ext} (${(buf.length / 1024 / 1024).toFixed(2)} MB)`);
-  return outPath;
+  console.log(`[Piped] Streaming ${safeTitle}${hit.ext}`);
+  return {
+    stream,
+    filename: `${safeTitle}${hit.ext}`,
+    contentType: format === 'mp3' ? 'audio/mp4' : 'video/mp4',
+    contentLength: fileRes.headers.get('content-length')
+  };
 }
 
 // ═══════════════════════════════════════════════════════════════
