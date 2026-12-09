@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
 import ffprobeInstaller from '@ffprobe-installer/ffprobe';
 import { Readable } from 'stream';
+import archiver from 'archiver';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -401,11 +402,19 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     // ── Direct (non-proxy) attempts prioritized for maximum speed ──
     // Direct connection resolves URLs in ~2-4 seconds!
 
-    // 0. If YOUTUBE_COOKIES / cookies.txt is configured, prioritize cookie-authenticated tv/mweb client FIRST
+    // 0. If YOUTUBE_COOKIES / cookies.txt is configured, prioritize flexible-format cookie clients FIRST
     if (resolvedCookiesPath && isYouTube) {
-      const cookieClientArgs = addCookies(filterArgs([...baseArgs], ['--proxy']));
-      cookieClientArgs.push('--extractor-args', 'youtube:player_client=tv,mweb');
-      addAttempt("With cookies (tv/mweb)", cookieClientArgs, true);
+      const stripFormat = (arr) => filterArgs(arr, ['-f', '-S', '--remux-video']);
+      const flexFmtArgs = format === 'mp3'
+        ? []
+        : ['-f', quality === '720p' ? 'bv*[height<=720]+ba/b[height<=720]/bv*+ba/b' : quality === '480p' ? 'bv*[height<=480]+ba/b[height<=480]/bv*+ba/b' : quality === '360p' ? 'bv*[height<=360]+ba/b[height<=360]/bv*+ba/b' : 'bv*+ba/b', '--merge-output-format', 'mp4'];
+
+      const cookieWebArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
+      cookieWebArgs.push('--extractor-args', 'youtube:player_client=web_safari,default');
+      addAttempt("With cookies (web_safari)", cookieWebArgs, true);
+
+      const cookieDefaultArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
+      addAttempt("With cookies (flexible)", cookieDefaultArgs, true);
     }
 
     // 1. Primary Direct Client (Keeps optimized format & -N 8 multi-threading)
@@ -427,22 +436,21 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     }
     addAttempt("Universal fallback client", attempt2Args, true);
 
-    // 3. With cookies (if available)
-    if (resolvedCookiesPath) {
-      addAttempt("With cookies (direct)", addCookies(filterArgs([...baseArgs], ['--proxy'])), false);
-    }
-
-    // 4. Default client (DIRECT) - only if not YouTube or cookies exist (avoids redundant 10s bot-block retry)
-    if (!isYouTube || resolvedCookiesPath) {
+    // 3. Default client (DIRECT) - only if not YouTube
+    if (!isYouTube) {
       addAttempt("Default client (direct)", filterArgs([...baseArgs], ['--proxy']), false);
     }
 
-    // 5. Proxy fallback (only if explicitly enabled in options)
-    if (options.useProxy === true && getSanitizedProxyUrl()) {
-      addAttempt("Proxy client fallback", [
-        ...filterArgs([...baseArgs], []),
-        '-f', format === 'mp3' ? 'ba/b' : (isYouTube ? 'bestvideo+bestaudio/best' : 'b/best')
-      ], false);
+    // 4. Proxy fallback (when DOWNLOAD_PROXY is set in env)
+    const configuredProxy = getSanitizedProxyUrl();
+    if ((options.useProxy === true || configuredProxy) && configuredProxy) {
+      let proxyArgs = filterArgs([...baseArgs], ['--proxy', '-f', '-S', '--remux-video']);
+      if (resolvedCookiesPath) proxyArgs = addCookies(proxyArgs);
+      proxyArgs.push('--proxy', configuredProxy);
+      if (format !== 'mp3') {
+        proxyArgs.push('-f', 'bv*+ba/b', '--merge-output-format', 'mp4');
+      }
+      addAttempt("Proxy client fallback", proxyArgs, false);
     }
 
 
@@ -1284,7 +1292,19 @@ function normalizeUrl(rawUrl) {
     return `https://www.instagram.com/${igMatch[1]}/${igMatch[2]}/`;
   }
 
-  // Normalize YouTube shortlinks
+  // Handle YouTube Mix / Radio links (list=RD<11char_videoId>) -> extract the video ID
+  const rdMatch = clean.match(/[?&]list=RD([a-zA-Z0-9_-]{11})/);
+  if (rdMatch && !clean.match(/[?&]v=[a-zA-Z0-9_-]{11}/)) {
+    return `https://www.youtube.com/watch?v=${rdMatch[1]}`;
+  }
+
+  // Preserve real YouTube Playlist links (/playlist?list=...)
+  const playlistMatch = clean.match(/youtube\.com\/playlist\?[^#]*list=([a-zA-Z0-9_-]+)/);
+  if (playlistMatch) {
+    return `https://www.youtube.com/playlist?list=${playlistMatch[1]}`;
+  }
+
+  // Normalize YouTube shortlinks / single videos
   const match = clean.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/))([a-zA-Z0-9_-]{11})/);
   if (match) {
     return `https://www.youtube.com/watch?v=${match[1]}`;
@@ -1292,8 +1312,134 @@ function normalizeUrl(rawUrl) {
   return clean;
 }
 
-export async function downloadMedia(rawUrl, format, quality, outputDir) {
-  const url = normalizeUrl(rawUrl);
+async function resolvePlaylistEntries(playlistUrl) {
+  const listMatch = playlistUrl.match(/[?&]list=([a-zA-Z0-9_-]+)/);
+  const listId = listMatch?.[1];
+  const entries = [];
+  let playlistTitle = `playlist_${listId || Date.now()}`;
+
+  // 1. Try yt-dlp --flat-playlist
+  try {
+    const binary = await ensureYtdlp();
+    const cookiesPath = setupCookies();
+    const args = [playlistUrl, '--flat-playlist', '--dump-single-json', '--playlist-end', '12', '--no-warnings', '--no-check-certificate', '--js-runtimes', 'node'];
+    if (cookiesPath) args.push('--cookies', cookiesPath);
+
+    const jsonStr = await new Promise((resolve, reject) => {
+      execFile(binary, args, { maxBuffer: 1024 * 1024 * 10, timeout: 18000, killSignal: 'SIGKILL' }, (err, stdout, stderr) => {
+        if (err) return reject(new Error(stderr || err.message));
+        resolve(stdout);
+      });
+    });
+    const parsed = JSON.parse(jsonStr);
+    if (parsed.title) playlistTitle = parsed.title;
+    for (const item of (parsed.entries || [])) {
+      const id = item.id || item.url;
+      if (id && /^[a-zA-Z0-9_-]{11}$/.test(id)) {
+        entries.push({ url: `https://www.youtube.com/watch?v=${id}`, title: item.title || id });
+      }
+    }
+    if (entries.length > 0) return { playlistTitle, entries };
+  } catch (e) {
+    console.warn(`[Playlist] yt-dlp flat-playlist failed (${e.message}), trying Piped API...`);
+  }
+
+  // 2. Fallback: Piped Playlist API
+  if (listId) {
+    const pipedInstances = ['https://pipedapi.kavin.rocks', 'https://pipedapi.adminforge.de', 'https://api.piped.yt'];
+    const data = await Promise.any(pipedInstances.map(async (inst) => {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 6000);
+      try {
+        const res = await fetch(`${inst}/playlists/${listId}`, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: ctrl.signal });
+        clearTimeout(t);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } catch (err) {
+        clearTimeout(t);
+        throw err;
+      }
+    }));
+    if (data.name) playlistTitle = data.name;
+    for (const s of (data.relatedStreams || []).slice(0, 12)) {
+      const vid = (s.url || '').match(/v=([a-zA-Z0-9_-]{11})/)?.[1];
+      if (vid) entries.push({ url: `https://www.youtube.com/watch?v=${vid}`, title: s.title || vid });
+    }
+  }
+  return { playlistTitle, entries };
+}
+
+async function downloadYouTubePlaylist(playlistUrl, format, quality, outputDir) {
+  console.log(`[Playlist] Resolving YouTube playlist: ${playlistUrl}`);
+  const { playlistTitle, entries } = await resolvePlaylistEntries(playlistUrl);
+  if (!entries.length) {
+    throw new Error('Could not extract videos from this playlist. Make sure the playlist is public or unlisted.');
+  }
+
+  console.log(`[Playlist] Found ${entries.length} videos in "${playlistTitle}". Downloading in batches...`);
+  const plDir = path.join(outputDir, `playlist_${Date.now()}`);
+  fs.mkdirSync(plDir, { recursive: true });
+
+  const downloadedFiles = [];
+  const batchSize = 3;
+  for (let i = 0; i < entries.length; i += batchSize) {
+    const batch = entries.slice(i, i + batchSize);
+    await Promise.all(batch.map(async (entry, bIdx) => {
+      const idxLabel = String(i + bIdx + 1).padStart(2, '0');
+      try {
+        const res = await downloadSingleMedia(entry.url, format, quality, plDir);
+        if (res && typeof res === 'object' && res.stream) {
+          const safeName = `${idxLabel}_${(entry.title || 'video').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 50)}.${format === 'mp3' ? 'mp3' : 'mp4'}`;
+          const destPath = path.join(plDir, safeName);
+          await new Promise((resolve, reject) => {
+            const ws = fs.createWriteStream(destPath);
+            res.stream.pipe(ws);
+            ws.on('finish', resolve);
+            ws.on('error', reject);
+          });
+          downloadedFiles.push(destPath);
+        } else if (typeof res === 'string' && fs.existsSync(res)) {
+          downloadedFiles.push(res);
+        }
+      } catch (itemErr) {
+        console.warn(`[Playlist] Skipped item ${idxLabel} (${entry.url}): ${itemErr.message}`);
+      }
+    }));
+  }
+
+  if (downloadedFiles.length === 0) {
+    try { fs.rmSync(plDir, { recursive: true, force: true }); } catch {}
+    throw new Error('All playlist items were blocked by YouTube or unavailable.');
+  }
+
+  if (downloadedFiles.length === 1) {
+    const single = downloadedFiles[0];
+    const dest = path.join(outputDir, path.basename(single));
+    fs.renameSync(single, dest);
+    try { fs.rmSync(plDir, { recursive: true, force: true }); } catch {}
+    return dest;
+  }
+
+  const safePlTitle = playlistTitle.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 50) || 'youtube_playlist';
+  const zipPath = path.join(outputDir, `download_${Date.now()}_${safePlTitle}.zip`);
+  await new Promise((resolve, reject) => {
+    const out = fs.createWriteStream(zipPath);
+    const archive = archiver('zip', { zlib: { level: 5 } });
+    out.on('close', resolve);
+    archive.on('error', reject);
+    archive.pipe(out);
+    for (const f of downloadedFiles) {
+      archive.file(f, { name: path.basename(f).replace(/^download_[^_]+_[^_]+_/, '') });
+    }
+    archive.finalize();
+  });
+
+  try { fs.rmSync(plDir, { recursive: true, force: true }); } catch {}
+  console.log(`[Playlist] Created ZIP with ${downloadedFiles.length} items: ${zipPath}`);
+  return zipPath;
+}
+
+async function downloadSingleMedia(url, format, quality, outputDir) {
   const isInstagram = url.includes('instagram.com') || url.includes('instagr.am');
   const isVimeo = url.includes('vimeo.com');
 
@@ -1352,4 +1498,12 @@ export async function downloadMedia(rawUrl, format, quality, outputDir) {
       throw new Error(`${friendlyMsg} [Cobalt detail: ${cobaltError.message}]`);
     }
   }
+}
+
+export async function downloadMedia(rawUrl, format, quality, outputDir) {
+  const url = normalizeUrl(rawUrl);
+  if (url.includes('youtube.com/playlist?list=')) {
+    return await downloadYouTubePlaylist(url, format, quality, outputDir);
+  }
+  return await downloadSingleMedia(url, format, quality, outputDir);
 }
