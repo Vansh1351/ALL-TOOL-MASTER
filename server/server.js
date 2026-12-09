@@ -121,6 +121,13 @@ app.post('/api/convert', upload.single('file'), async (req, res) => {
 });
 
 /**
+ * Health check endpoint
+ */
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, uptime: Math.round(process.uptime()) });
+});
+
+/**
  * URL Downloader API
  */
 app.post('/api/download', async (req, res) => {

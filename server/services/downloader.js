@@ -726,22 +726,27 @@ export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
   const tryDownloadCandidate = async ({ mediaUrl, instance: chosenInstance }) => {
     console.log(`Cobalt resolved media URL via ${chosenInstance}: ${mediaUrl}`);
     const dlController = new AbortController();
-    const dlTimeout = setTimeout(() => dlController.abort(), 20000);
+    const dlTimeout = setTimeout(() => dlController.abort(), 8000);
 
-    const fileRes = await fetch(mediaUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
-        'Referer': chosenInstance
-      },
-      signal: dlController.signal
-    });
-    clearTimeout(dlTimeout);
+    try {
+      const fileRes = await fetch(mediaUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36',
+          'Referer': chosenInstance
+        },
+        signal: dlController.signal
+      });
 
-    if (!fileRes.ok) throw new Error(`Failed to fetch media file: ${fileRes.statusText}`);
+      if (!fileRes.ok) throw new Error(`Failed to fetch media file: ${fileRes.statusText}`);
 
-    const streamRes = await createVerifiedStreamResult(fileRes, null, format);
-    console.log(`Cobalt streaming directly from ${chosenInstance} (${streamRes.filename})`);
-    return streamRes;
+      const streamRes = await createVerifiedStreamResult(fileRes, null, format);
+      clearTimeout(dlTimeout);
+      console.log(`Cobalt streaming directly from ${chosenInstance} (${streamRes.filename})`);
+      return streamRes;
+    } catch (err) {
+      clearTimeout(dlTimeout);
+      throw err;
+    }
   };
 
   let firstWinner;
@@ -754,11 +759,12 @@ export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
   try {
     return await tryDownloadCandidate(firstWinner);
   } catch (firstErr) {
-    console.warn(`First Cobalt tunnel (${firstWinner.instance}) failed: ${firstErr.message}. Checking backup Cobalt instances...`);
+    console.warn(`First Cobalt tunnel (${firstWinner.instance}) failed: ${firstErr.message}. Checking 1 backup Cobalt instance...`);
     const rest = await Promise.allSettled(inFlight);
     const backups = rest
       .filter(s => s.status === 'fulfilled' && s.value.instance !== firstWinner.instance)
-      .map(s => s.value);
+      .map(s => s.value)
+      .slice(0, 1);
     for (const candidate of backups) {
       try {
         return await tryDownloadCandidate(candidate);
@@ -805,34 +811,42 @@ async function downloadYouTubeViaPiped(videoUrl, format, outputDir) {
     }
   }));
 
-  const fileRes = await fetch(hit.streamUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-  if (!fileRes.ok) throw new Error(`Piped stream HTTP ${fileRes.status}`);
-  if (!fileRes.body) throw new Error('Piped stream empty');
-  const reader = fileRes.body.getReader();
-  const { done, value: firstChunk } = await reader.read();
-  if (done || !firstChunk || firstChunk.length === 0) {
-    try { await reader.cancel(); } catch {}
-    throw new Error('Piped stream returned 0 bytes');
+  const pCtrl = new AbortController();
+  const pTimer = setTimeout(() => pCtrl.abort(), 7000);
+  try {
+    const fileRes = await fetch(hit.streamUrl, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: pCtrl.signal });
+    if (!fileRes.ok) throw new Error(`Piped stream HTTP ${fileRes.status}`);
+    if (!fileRes.body) throw new Error('Piped stream empty');
+    const reader = fileRes.body.getReader();
+    const { done, value: firstChunk } = await reader.read();
+    clearTimeout(pTimer);
+    if (done || !firstChunk || firstChunk.length === 0) {
+      try { await reader.cancel(); } catch {}
+      throw new Error('Piped stream returned 0 bytes');
+    }
+    let sentFirst = false;
+    const stream = new Readable({
+      async read() {
+        try {
+          if (!sentFirst) { sentFirst = true; this.push(Buffer.from(firstChunk)); return; }
+          const { done: d, value } = await reader.read();
+          this.push(d ? null : Buffer.from(value));
+        } catch (err) { this.destroy(err); }
+      },
+      destroy(err, cb) { reader.cancel().catch(() => {}).finally(() => cb(err)); }
+    });
+    const safeTitle = hit.title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 60) || videoId;
+    console.log(`[Piped] Streaming ${safeTitle}${hit.ext}`);
+    return {
+      stream,
+      filename: `${safeTitle}${hit.ext}`,
+      contentType: format === 'mp3' ? 'audio/mp4' : 'video/mp4',
+      contentLength: fileRes.headers.get('content-length')
+    };
+  } catch (err) {
+    clearTimeout(pTimer);
+    throw err;
   }
-  let sentFirst = false;
-  const stream = new Readable({
-    async read() {
-      try {
-        if (!sentFirst) { sentFirst = true; this.push(Buffer.from(firstChunk)); return; }
-        const { done: d, value } = await reader.read();
-        this.push(d ? null : Buffer.from(value));
-      } catch (err) { this.destroy(err); }
-    },
-    destroy(err, cb) { reader.cancel().catch(() => {}).finally(() => cb(err)); }
-  });
-  const safeTitle = hit.title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 60) || videoId;
-  console.log(`[Piped] Streaming ${safeTitle}${hit.ext}`);
-  return {
-    stream,
-    filename: `${safeTitle}${hit.ext}`,
-    contentType: format === 'mp3' ? 'audio/mp4' : 'video/mp4',
-    contentLength: fileRes.headers.get('content-length')
-  };
 }
 
 // ═══════════════════════════════════════════════════════════════
