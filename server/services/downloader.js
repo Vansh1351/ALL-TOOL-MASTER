@@ -401,6 +401,13 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     // ── Direct (non-proxy) attempts prioritized for maximum speed ──
     // Direct connection resolves URLs in ~2-4 seconds!
 
+    // 0. If YOUTUBE_COOKIES / cookies.txt is configured, prioritize cookie-authenticated tv/mweb client FIRST
+    if (resolvedCookiesPath && isYouTube) {
+      const cookieClientArgs = addCookies(filterArgs([...baseArgs], ['--proxy']));
+      cookieClientArgs.push('--extractor-args', 'youtube:player_client=tv,mweb');
+      addAttempt("With cookies (tv/mweb)", cookieClientArgs, true);
+    }
+
     // 1. Primary Direct Client (Keeps optimized format & -N 8 multi-threading)
     const attempt1Args = [
       ...filterArgs([...baseArgs], ['--proxy'])
@@ -475,8 +482,9 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 
       console.log(`[Attempt ${currentAttemptIndex + 1}/${uniqueAttempts.length}] Running: ${attempt.name}`);
 
-      // Fast timeout per attempt so engine fails over rapidly rather than hanging
-      const execTimeout = options.singleAttempt ? 12000 : 15000;
+      // Give cookie-authenticated attempts 60s to download & remux; fail fast (15s) for unauthenticated fallbacks
+      const hasCookiesArg = attempt.args.includes('--cookies');
+      const execTimeout = options.singleAttempt ? 15000 : (hasCookiesArg ? 60000 : 15000);
       
       const childEnv = { ...process.env };
       if (options.useProxy !== true || proxyIsDead) {

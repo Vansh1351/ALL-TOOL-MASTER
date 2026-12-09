@@ -238,10 +238,11 @@ export default function App() {
 
   // Backend health check
   useEffect(() => {
-    const checkHealth = async () => {
+    let retryTimer = null;
+    const checkHealth = async (allowRetry = false) => {
       try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 6000); // 6s timeout
+        const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout for cold starts
         
         const res = await fetch(`${rawBackendUrl}/health`, { signal: controller.signal });
         clearTimeout(timeoutId);
@@ -258,15 +259,21 @@ export default function App() {
       } catch (err) {
         console.warn("Backend health check failed:", err);
         setIsBackendHealthy(false);
+        if (allowRetry) {
+          retryTimer = setTimeout(() => checkHealth(false), 8000);
+        }
       }
     };
 
-    // Run health check initially
-    checkHealth();
+    // Run health check initially (with 8s auto-retry if Space is waking up)
+    checkHealth(true);
 
-    // Check health every 60 seconds
-    const interval = setInterval(checkHealth, 60000);
-    return () => clearInterval(interval);
+    // Check health every 45 seconds
+    const interval = setInterval(() => checkHealth(false), 45000);
+    return () => {
+      clearInterval(interval);
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, []);
 
   // Navigate helper function
