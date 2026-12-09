@@ -277,7 +277,6 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     url,
     '-o', outputPattern,
     '--no-playlist',
-    '--no-warnings',
     '--restrict-filenames',
     '--no-check-certificate',
     '-4',
@@ -480,13 +479,19 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     let currentAttemptIndex = 0;
     let lastErrorMsg = '';
     let proxyIsDead = false;
+    let cookiesAreInvalid = false;
 
     const runNextAttempt = (triedBrowserCookies = false) => {
       if (currentAttemptIndex >= uniqueAttempts.length) {
-        return reject(new Error(`All yt-dlp fallback attempts failed. Last error: ${lastErrorMsg}`));
+        const extra = cookiesAreInvalid ? ' (YOUTUBE_COOKIES expired/rotated by Google)' : '';
+        return reject(new Error(`All yt-dlp fallback attempts failed${extra}. Last error: ${lastErrorMsg}`));
       }
 
       const attempt = uniqueAttempts[currentAttemptIndex];
+
+      if (cookiesAreInvalid && attempt.args.includes('--cookies')) {
+        attempt.args = filterArgs(attempt.args, ['--cookies']);
+      }
 
       // If proxy was detected dead, dynamically strip --proxy from remaining attempts and force direct
       if (proxyIsDead) {
@@ -520,6 +525,11 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 
           const lowerStderr = (stderr || '').toLowerCase();
           const lowerErr = errMessage.toLowerCase();
+
+          if (lowerStderr.includes('cookies are no longer valid') || lowerStderr.includes('rotated in the browser')) {
+            cookiesAreInvalid = true;
+            console.warn('[Cookies Expired] Google rotated YOUTUBE_COOKIES. Stripping stale cookies for remaining attempts.');
+          }
 
           // Auto-detect genuinely dead proxy from stderr (do NOT match the '--proxy' CLI flag itself!)
           const isProxyError = lowerStderr.includes("unable to connect to proxy") ||
@@ -1268,6 +1278,14 @@ function getFriendlyErrorMessage(rawError, url) {
     }
   }
   
+  if (err.includes('407 proxy authentication')) {
+    return "The server's DOWNLOAD_PROXY returned 407 Proxy Authentication Required. Please update or remove DOWNLOAD_PROXY in Hugging Face Space Secrets.";
+  }
+
+  if (err.includes('cookies are no longer valid') || err.includes('rotated') || err.includes('youtube_cookies expired')) {
+    return "YouTube rejected the server's YOUTUBE_COOKIES because Google rotated/expired the browser session.\n\nTo fix: open a new Incognito window, sign into YouTube, export fresh Netscape cookies with 'Get cookies.txt LOCALLY', update YOUTUBE_COOKIES in Hugging Face Space Secrets, and close the Incognito window immediately.";
+  }
+
   if (err.includes('confirm you\'re not a bot') || err.includes('sign in to confirm') || err.includes('confirm you are not a bot')) {
     return "The media platform is blocking the download request (bot detection/rate limit).\n\nIf you are the site administrator, please configure a cookies file (YOUTUBE_COOKIES) or a proxy on the server to bypass this block.";
   }

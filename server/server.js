@@ -125,15 +125,18 @@ app.post('/api/convert', upload.single('file'), async (req, res) => {
  */
 app.get('/api/health', async (req, res) => {
   let potAlive = false;
+  let potInfo = null;
   try {
-    const r = await fetch('http://127.0.0.1:4416/ping', { signal: AbortSignal.timeout(1000) });
+    const r = await fetch('http://127.0.0.1:4416/ping', { signal: AbortSignal.timeout(1500) });
     potAlive = r.ok;
-  } catch {}
+    potInfo = await r.text().catch(() => null);
+  } catch (e) { potInfo = e.message; }
   res.json({
     ok: true,
     node: process.version,
     uptime: Math.round(process.uptime()),
     potAlive,
+    potInfo,
     hasYtCookies: !!(process.env.YOUTUBE_COOKIES && process.env.YOUTUBE_COOKIES.trim().length > 20),
     hasIgCookies: !!(process.env.INSTAGRAM_COOKIES && process.env.INSTAGRAM_COOKIES.trim().length > 20),
     hasProxy: !!(process.env.DOWNLOAD_PROXY && process.env.DOWNLOAD_PROXY.trim())
