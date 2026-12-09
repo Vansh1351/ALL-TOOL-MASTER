@@ -414,12 +414,8 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
         : ['-f', quality === '720p' ? 'bv*[height<=720]+ba/b[height<=720]/bv*+ba/b' : quality === '480p' ? 'bv*[height<=480]+ba/b[height<=480]/bv*+ba/b' : quality === '360p' ? 'bv*[height<=360]+ba/b[height<=360]/bv*+ba/b' : 'bv*+ba/b', '--merge-output-format', 'mp4'];
 
       const cookieWebArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
-      cookieWebArgs.push('--extractor-args', 'youtube:player_client=mweb,default');
-      addAttempt("With cookies (mweb)", cookieWebArgs, true);
-
-      const cookieSafariArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
-      cookieSafariArgs.push('--extractor-args', 'youtube:player_client=tv,web_safari');
-      addAttempt("With cookies (tv/web_safari)", cookieSafariArgs, true);
+      cookieWebArgs.push('--extractor-args', 'youtube:player_client=mweb,web_safari');
+      addAttempt("With cookies (mweb/safari)", cookieWebArgs, true);
     }
 
     // 1. Primary Direct Client (Keeps optimized format & -N 8 multi-threading)
@@ -432,14 +428,16 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     }
     addAttempt(isYouTube ? "Mobile client (direct)" : "Universal direct client", attempt1Args, true);
 
-    // 2. Fallback Direct Client
-    const attempt2Args = [
-      ...filterArgs([...baseArgs], ['--proxy'])
-    ];
-    if (isYouTube) {
-      attempt2Args.push('--extractor-args', 'youtube:player_client=tv,mweb');
+    // 2. Fallback Direct Client (only if no cookies, otherwise cookies attempt already tried mweb/safari)
+    if (!isYouTube || !resolvedCookiesPath) {
+      const attempt2Args = [
+        ...filterArgs([...baseArgs], ['--proxy'])
+      ];
+      if (isYouTube) {
+        attempt2Args.push('--extractor-args', 'youtube:player_client=tv,web_embedded');
+      }
+      addAttempt("Universal fallback client", attempt2Args, true);
     }
-    addAttempt("Universal fallback client", attempt2Args, true);
 
     // 3. Default client (DIRECT) - only if not YouTube
     if (!isYouTube) {
@@ -449,21 +447,16 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     // 4. Proxy fallback (when DOWNLOAD_PROXY is set in env)
     const configuredProxy = getSanitizedProxyUrl();
     if ((options.useProxy === true || configuredProxy) && configuredProxy) {
-      const proxyMobileArgs = filterArgs([...baseArgs], ['--proxy']);
-      proxyMobileArgs.push('--proxy', configuredProxy);
+      let proxyArgs = filterArgs([...baseArgs], ['--proxy', '-f', '-S', '--remux-video']);
+      if (resolvedCookiesPath) proxyArgs = addCookies(proxyArgs);
+      proxyArgs.push('--proxy', configuredProxy);
+      if (format !== 'mp3') {
+        proxyArgs.push('-f', 'bv*+ba/b', '--merge-output-format', 'mp4');
+      }
       if (isYouTube) {
-        proxyMobileArgs.push('--extractor-args', 'youtube:player_client=android_vr,web_embedded,ios');
+        proxyArgs.push('--extractor-args', 'youtube:player_client=mweb,android_vr,ios');
       }
-      addAttempt("Proxy mobile client", proxyMobileArgs, false);
-
-      if (resolvedCookiesPath) {
-        const proxyCookieArgs = addCookies(filterArgs([...baseArgs], ['--proxy', '-f', '-S', '--remux-video']));
-        proxyCookieArgs.push('--proxy', configuredProxy);
-        if (format !== 'mp3') {
-          proxyCookieArgs.push('-f', 'bv*+ba/b', '--merge-output-format', 'mp4');
-        }
-        addAttempt("Proxy client with cookies", proxyCookieArgs, false);
-      }
+      addAttempt("Proxy client fallback", proxyArgs, false);
     }
 
 
@@ -503,9 +496,10 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 
       console.log(`[Attempt ${currentAttemptIndex + 1}/${uniqueAttempts.length}] Running: ${attempt.name}`);
 
-      // Give cookie-authenticated attempts 60s to download & remux; fail fast (15s) for unauthenticated fallbacks
+      // Give cookie/proxy attempts 35s to download & remux; fail fast (12s) for unauthenticated fallbacks
       const hasCookiesArg = attempt.args.includes('--cookies');
-      const execTimeout = options.singleAttempt ? 15000 : (hasCookiesArg ? 60000 : 15000);
+      const hasProxyArg = attempt.args.includes('--proxy') && attempt.args[attempt.args.indexOf('--proxy') + 1];
+      const execTimeout = options.singleAttempt ? 12000 : ((hasCookiesArg || hasProxyArg) ? 35000 : 12000);
       
       const childEnv = { ...process.env };
       if (options.useProxy !== true || proxyIsDead) {
@@ -636,7 +630,7 @@ export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
     'https://api.cobalt.liubquanti.click'
   ];
 
-  const COBALT_TIMEOUT_MS = 22000;
+  const COBALT_TIMEOUT_MS = 10000;
 
   // Launch all instances in parallel; consume fastest winner immediately without waiting for slow/dead ones
   const inFlight = activeInstances.map(async (instance) => {
