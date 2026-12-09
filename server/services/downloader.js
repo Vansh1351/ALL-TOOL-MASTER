@@ -368,8 +368,12 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
           }
         }
         if (matched) {
-          // If the excluded argument takes a parameter (e.g. -f, --cookies, --extractor-args), skip the next token too
-          const hasParam = ['-f', '-S', '--cookies', '--extractor-args', '--cookies-from-browser', '--proxy'].includes(argList[i]);
+          // If the excluded argument takes a parameter, skip the next token too
+          const hasParam = [
+            '-f', '-S', '-o',
+            '--cookies', '--extractor-args', '--cookies-from-browser', '--proxy',
+            '--remux-video', '--merge-output-format', '--audio-format', '--audio-quality'
+          ].includes(argList[i]);
           if (hasParam) {
             i++;
           }
@@ -410,11 +414,12 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
         : ['-f', quality === '720p' ? 'bv*[height<=720]+ba/b[height<=720]/bv*+ba/b' : quality === '480p' ? 'bv*[height<=480]+ba/b[height<=480]/bv*+ba/b' : quality === '360p' ? 'bv*[height<=360]+ba/b[height<=360]/bv*+ba/b' : 'bv*+ba/b', '--merge-output-format', 'mp4'];
 
       const cookieWebArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
-      cookieWebArgs.push('--extractor-args', 'youtube:player_client=web_safari,default');
-      addAttempt("With cookies (web_safari)", cookieWebArgs, true);
+      cookieWebArgs.push('--extractor-args', 'youtube:player_client=web_embedded,tv,default');
+      addAttempt("With cookies (embedded/tv)", cookieWebArgs, true);
 
-      const cookieDefaultArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
-      addAttempt("With cookies (flexible)", cookieDefaultArgs, true);
+      const cookieSafariArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
+      cookieSafariArgs.push('--extractor-args', 'youtube:player_client=web_safari,default');
+      addAttempt("With cookies (web_safari)", cookieSafariArgs, true);
     }
 
     // 1. Primary Direct Client (Keeps optimized format & -N 8 multi-threading)
@@ -444,13 +449,21 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     // 4. Proxy fallback (when DOWNLOAD_PROXY is set in env)
     const configuredProxy = getSanitizedProxyUrl();
     if ((options.useProxy === true || configuredProxy) && configuredProxy) {
-      let proxyArgs = filterArgs([...baseArgs], ['--proxy', '-f', '-S', '--remux-video']);
-      if (resolvedCookiesPath) proxyArgs = addCookies(proxyArgs);
-      proxyArgs.push('--proxy', configuredProxy);
-      if (format !== 'mp3') {
-        proxyArgs.push('-f', 'bv*+ba/b', '--merge-output-format', 'mp4');
+      const proxyMobileArgs = filterArgs([...baseArgs], ['--proxy']);
+      proxyMobileArgs.push('--proxy', configuredProxy);
+      if (isYouTube) {
+        proxyMobileArgs.push('--extractor-args', 'youtube:player_client=android_vr,web_embedded,ios');
       }
-      addAttempt("Proxy client fallback", proxyArgs, false);
+      addAttempt("Proxy mobile client", proxyMobileArgs, false);
+
+      if (resolvedCookiesPath) {
+        const proxyCookieArgs = addCookies(filterArgs([...baseArgs], ['--proxy', '-f', '-S', '--remux-video']));
+        proxyCookieArgs.push('--proxy', configuredProxy);
+        if (format !== 'mp3') {
+          proxyCookieArgs.push('-f', 'bv*+ba/b', '--merge-output-format', 'mp4');
+        }
+        addAttempt("Proxy client with cookies", proxyCookieArgs, false);
+      }
     }
 
 
@@ -506,22 +519,23 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 
       execFile(binary, attempt.args, { env: childEnv, maxBuffer: 1024 * 1024 * 10, timeout: execTimeout, killSignal: 'SIGKILL' }, (error, stdout, stderr) => {
         if (error) {
-          const errMessage = (stderr || error.message).trim();
+          const rawErr = (stderr || error.message).trim();
+          const errMessage = rawErr.replace(/(https?:\/\/)([^:@\s]+):([^@\s]+)@/gi, '$1***:***@');
           lastErrorMsg = errMessage;
           console.error(`Attempt "${attempt.name}" failed:`, errMessage);
 
+          const lowerStderr = (stderr || '').toLowerCase();
           const lowerErr = errMessage.toLowerCase();
 
-          // Auto-detect dead proxy (curl 28 timeout, curl 7 connect error, 407 auth, connection refused, gateway error)
-          const isProxyError = lowerErr.includes("connection timed out") ||
-                               lowerErr.includes("curl: (28)") ||
-                               lowerErr.includes("curl: (7)") ||
-                               lowerErr.includes("407") ||
-                               lowerErr.includes("tunnel failed") ||
-                               lowerErr.includes("proxy") ||
-                               lowerErr.includes("tunnel connection") ||
-                               lowerErr.includes("connection refused") ||
-                               lowerErr.includes("host unreachable");
+          // Auto-detect genuinely dead proxy from stderr (do NOT match the '--proxy' CLI flag itself!)
+          const isProxyError = lowerStderr.includes("unable to connect to proxy") ||
+                               lowerStderr.includes("proxyerror") ||
+                               lowerStderr.includes("curl: (28)") ||
+                               lowerStderr.includes("curl: (7)") ||
+                               lowerStderr.includes("407 proxy authentication") ||
+                               lowerStderr.includes("tunnel connection failed") ||
+                               lowerStderr.includes("connection refused") ||
+                               lowerStderr.includes("host unreachable");
 
           if (isProxyError && !proxyIsDead) {
             console.warn(`[Proxy Dead] Proxy server timed out or failed (${errMessage}). Disabling proxy for all remaining attempts!`);
@@ -660,6 +674,9 @@ export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
 
       const mediaUrl = json.url || (Array.isArray(json.picker) && json.picker[0]?.url);
       if (!mediaUrl) throw new Error(`No direct URL from ${instance}`);
+      if (mediaUrl.includes('/tunnel/clxxped-lime')) {
+        throw new Error(`Broken 0-byte relay returned by ${instance}`);
+      }
 
       return { mediaUrl, instance };
     } catch (err) {
