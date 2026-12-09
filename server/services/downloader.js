@@ -279,8 +279,7 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     '--no-playlist',
     '--restrict-filenames',
     '--no-check-certificate',
-    '-4',
-    '-N', '8',                      // 8 concurrent parallel streams (blazing fast download speed!)
+    '-N', '8',                      // 8 concurrent parallel streams (dual-stack/IPv6 enabled!)
     '--buffer-size', '16M',          // 16MB socket buffer for sustained high throughput
     '--http-chunk-size', '10M',      // 10MB chunk size to eliminate overhead
     '--socket-timeout', '15',
@@ -414,12 +413,12 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
         ? []
         : ['-f', quality === '720p' ? 'bv*[height<=720]+ba/b[height<=720]/bv*+ba/b' : quality === '480p' ? 'bv*[height<=480]+ba/b[height<=480]/bv*+ba/b' : quality === '360p' ? 'bv*[height<=360]+ba/b[height<=360]/bv*+ba/b' : 'bv*+ba/b', '--merge-output-format', 'mp4'];
 
+      const cookieAutoArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
+      addAttempt("With cookies (auto client)", cookieAutoArgs, true);
+
       const cookieWebArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
       cookieWebArgs.push('--extractor-args', 'youtube:player_client=mweb,web_safari');
       addAttempt("With cookies (mweb/safari)", cookieWebArgs, true);
-
-      const cookieAutoArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
-      addAttempt("With cookies (auto client)", cookieAutoArgs, true);
     }
 
     // 1. Primary Direct Client (Keeps optimized format & -N 8 multi-threading)
@@ -649,7 +648,7 @@ export async function downloadWithCobalt(videoUrl, format, quality, outputDir) {
     'https://api.cobalt.liubquanti.click'
   ];
 
-  const COBALT_TIMEOUT_MS = 10000;
+  const COBALT_TIMEOUT_MS = 6000;
 
   // Launch all instances in parallel; consume fastest winner immediately without waiting for slow/dead ones
   const inFlight = activeInstances.map(async (instance) => {

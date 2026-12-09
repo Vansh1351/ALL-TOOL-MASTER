@@ -131,13 +131,20 @@ app.get('/api/health', async (req, res) => {
     potAlive = r.ok;
     potInfo = await r.text().catch(() => null);
   } catch (e) { potInfo = e.message; }
+  const ytEnv = process.env.YOUTUBE_COOKIES || '';
+  const hasLoginInfo = ytEnv.includes('LOGIN_INFO');
+  const hasSecure3PSID = ytEnv.includes('__Secure-3PSID');
+  const ytCookieRows = ytEnv ? ytEnv.split(/\r?\n/).filter(l => l && !l.startsWith('#') && l.split('\t').length >= 7).length : 0;
   res.json({
     ok: true,
     node: process.version,
     uptime: Math.round(process.uptime()),
     potAlive,
     potInfo,
-    hasYtCookies: !!(process.env.YOUTUBE_COOKIES && process.env.YOUTUBE_COOKIES.trim().length > 20),
+    hasYtCookies: !!(ytEnv.trim().length > 20),
+    ytCookieRows,
+    hasLoginInfo,
+    hasSecure3PSID,
     hasIgCookies: !!(process.env.INSTAGRAM_COOKIES && process.env.INSTAGRAM_COOKIES.trim().length > 20),
     hasProxy: !!(process.env.DOWNLOAD_PROXY && process.env.DOWNLOAD_PROXY.trim())
   });
