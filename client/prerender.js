@@ -230,11 +230,14 @@ function prerender() {
   const pagesToPrerender = [];
 
   // 1. Homepage (special rewrite directly to dist/index.html)
+  const substantiveBlogs = BLOG_POSTS.filter(
+    p => (p.content || '').trim().split(/\s+/).length >= 250 && !p.slug.includes('namecheap-review-domain-hosting-deals')
+  );
   const homeToolsHtml = tools
     .filter(t => t.routes && t.routes.length > 0)
     .map(t => `<li><a href="${escapeAttr(t.routes[0])}">${escapeHtml(t.title)}</a> — ${escapeHtml(t.desc)}</li>`)
     .join('\n');
-  const homeBlogsHtml = BLOG_POSTS.slice(0, 12)
+  const homeBlogsHtml = substantiveBlogs.slice(0, 12)
     .map(p => `<li><a href="/blog/${escapeAttr(p.slug)}">${escapeHtml(p.title)}</a></li>`)
     .join('\n');
 
@@ -288,6 +291,13 @@ function prerender() {
   });
 
   // 2. Hub pages
+  const hubExtraCopy = {
+    '/converter': '<p>All Tool Master provides free browser-based conversion across document, spreadsheet, image, audio, and video formats. Every converter validates headers accurately, preserves typography or resolution wherever possible, and clears temporary files immediately after processing finishes. No email signup, desktop installer, or paid watermark unlocks are required.</p>',
+    '/downloader': '<p>Our media URL tools are designed for personal archiving, educational classrooms, Creative Commons assets, and public-domain recordings that you own or have permission to save. Choose universal MP4 video or 320kbps MP3 audio directly in your desktop or mobile browser.</p>',
+    '/ai-notes': '<p>Transform long lectures, team meetings, PDFs, and spoken voice memos into structured notes, action items, subtitles (SRT/VTT), and readable drafts in seconds. Powered by modern speech and language models with optional BYO API key privacy.</p>',
+    '/utility': '<p>Boost daily productivity with instant client and cloud utilities including lossless file compression, multi-format archive extraction, ATS-ready resume templates, QR code vector exports, and our 3D Parallax Motion Video Studio.</p>',
+    '/blog': '<p>Browse step-by-step technical guides, format comparison tutorials, PDF editing walkthroughs, and creative productivity workflows authored and maintained for All Tool Master users.</p>'
+  };
   hubRoutes.forEach(route => {
     const h1 = route.title.split(' — ')[0].split(' | ')[0];
     const catMap = {
@@ -298,11 +308,12 @@ function prerender() {
     };
     let listHtml = '';
     if (route.path === '/blog') {
-      listHtml = `<h2>All Tutorials &amp; Articles</h2><ul>${BLOG_POSTS.map(p => `<li><a href="/blog/${escapeAttr(p.slug)}">${escapeHtml(p.title)}</a> — ${escapeHtml(p.excerpt)}</li>`).join('\n')}</ul>`;
+      listHtml = `<h2>Featured Tutorials &amp; Guides</h2><ul>${substantiveBlogs.map(p => `<li><a href="/blog/${escapeAttr(p.slug)}">${escapeHtml(p.title)}</a> — ${escapeHtml(p.excerpt)}</li>`).join('\n')}</ul>`;
     } else {
       const cats = catMap[route.path] || [];
       const matched = tools.filter(t => t.routes && t.routes.length > 0 && cats.includes(t.category));
-      listHtml = `<h2>Available Tools</h2><ul>${matched.map(t => `<li><a href="${escapeAttr(t.routes[0])}">${escapeHtml(t.title)}</a> — ${escapeHtml(t.desc)}</li>`).join('\n')}</ul>`;
+      const allToolLinks = tools.filter(t => t.routes && t.routes.length > 0).map(t => `<li><a href="${escapeAttr(t.routes[0])}">${escapeHtml(t.title)}</a> — ${escapeHtml(t.desc)}</li>`).join('\n');
+      listHtml = `<h2>Available Tools in This Category</h2><ul>${matched.map(t => `<li><a href="${escapeAttr(t.routes[0])}">${escapeHtml(t.title)}</a> — ${escapeHtml(t.desc)}</li>`).join('\n')}</ul><h2>Explore the Complete Utility Suite</h2><ul>${allToolLinks}</ul>`;
     }
 
     pagesToPrerender.push({
@@ -315,6 +326,7 @@ function prerender() {
         <article>
           <h1>${escapeHtml(h1)}</h1>
           <p>${escapeHtml(route.desc)}</p>
+          ${hubExtraCopy[route.path] || ''}
           ${listHtml}
         </article>
       `),
@@ -342,15 +354,15 @@ function prerender() {
   });
 
   const infoPageDetails = {
-    about: '<p>All Tool Master is an independent web utility platform developed by Vansh Shah in Mumbai, India. Our mission is to give students, educators, developers, and creators fast browser-based tools for document conversion, media formatting, and AI note generation with zero mandatory signup walls.</p>',
-    contact: '<p>Have a question, bug report, or partnership inquiry? Email us directly at <a href="mailto:vhshah1711@gmail.com">vhshah1711@gmail.com</a>. We review all support messages and feature suggestions regularly.</p>',
-    faqs: '<h2>General Questions</h2><p>Every utility on All Tool Master works directly inside modern desktop and mobile browsers without requiring paid subscriptions or account registration. Temporary uploaded files are automatically cleared after processing.</p>',
-    'cookie-policy': '<p>We use essential browser storage for interface preferences and third-party Google AdSense advertising cookies. You can manage personalized ads anytime via Google Ads Settings (https://adssettings.google.com).</p>',
-    'editorial-policy': '<p>All guides, tool tutorials, and reference manuals published on All Tool Master are written, fact-checked, and updated regularly to reflect current web formats, privacy best practices, and workflow standards.</p>',
-    accessibility: '<p>All Tool Master aims to meet WCAG 2.1 Level AA usability criteria with keyboard-friendly navigation, clear typography contrast, and responsive layouts across desktop and mobile viewports.</p>',
-    'affiliate-disclosure': '<p>Some partner tool recommendations and hosting guides may contain affiliate links. If you choose to purchase through a partner link, All Tool Master may earn a commission at no extra cost to you.</p>',
-    author: '<p><strong>Vansh Hemanshu Shah</strong> is a creative web engineer and multimedia developer from Mumbai, India, specializing in full-stack applications, video tooling, and AI productivity workflows.</p>',
-    portfolio: '<p>Explore software engineering projects, video post-production workflows, motion design experiments, and generative AI web utilities created by Vansh Hemanshu Shah.</p>'
+    about: `<h2>Our Mission &amp; Platform Architecture</h2><p>All Tool Master is an independent web utility platform developed by Vansh Hemanshu Shah in Mumbai, India. We built this suite for students, educators, software engineers, designers, and everyday professionals who need fast browser-based document converters, audio extractors, PDF editors, and AI note generators without mandatory signup walls, deceptive pop-ups, or heavyweight desktop installers.</p><h2>Security, Speed &amp; Privacy First</h2><p>Client-side tools such as our PDF Studio canvas, QR Code Maker, Resume Builder, and Background Cutout run directly inside your browser memory. Server-assisted file conversions use isolated temporary processing buffers that are deleted immediately after transfer completes. Every tool page includes clear instructions, codec details, and transparent copyright guidelines.</p>`,
+    contact: `<h2>Direct Support &amp; Inquiries</h2><p>Have a bug report, feature request, partnership inquiry, or copyright/compliance question? Email founder Vansh Shah directly at <a href="mailto:vhshah1711@gmail.com">vhshah1711@gmail.com</a> or reach out via LinkedIn. We review support messages regularly and typically respond within 24–48 business hours.</p><h2>What to Include in Support Emails</h2><p>To help us resolve technical issues quickly, please include the tool URL, your browser version (Chrome, Safari, Edge, Firefox), file format used, file size, and any visible error message shown on screen. You can also send suggestions for new document formats or AI productivity workflows you would like us to build next.</p>`,
+    faqs: `<h2>General Platform Questions</h2><p>Every utility on All Tool Master is completely free to use directly inside modern desktop and mobile browsers without creating an account or entering payment details. Uploaded files are processed strictly to generate your requested output and cleared automatically after completion.</p><h2>Supported Formats &amp; Mobile Compatibility</h2><p>Our document, image, audio, and video converters support MP4, MOV, WebM, MP3, WAV, PDF, DOCX, JPG, PNG, WebP, HEIC, XLSX, ZIP, and 7z across Windows, macOS, Linux, iOS Safari, and Android Chrome.</p><h2>Privacy &amp; File Security</h2><p>Client-side studio editors never upload your artwork or PDFs to external storage, while cloud conversion jobs delete both input and output artifacts immediately after streaming the file back to your device.</p>`,
+    'cookie-policy': `<h2>How We Use Cookies &amp; Local Storage</h2><p>We use essential browser storage to remember interface settings such as light/dark theme preferences, bookmarked tools, and local task history. These local preferences remain solely on your device and can be cleared anytime from browser settings.</p><h2>Third-Party Advertising Cookies</h2><p>We also display third-party advertisements through Google AdSense, which uses cookies to serve relevant ads based on prior visits to this site or other sites across the web. You can manage or opt out of personalized advertising anytime via <a href="https://adssettings.google.com">Google Ads Settings</a> or <a href="https://www.aboutads.info/choices/">aboutads.info</a>.</p>`,
+    'editorial-policy': `<h2>Editorial Standards &amp; Fact-Checking</h2><p>All guides, tool reference manuals, and workflow tutorials published on All Tool Master are written, reviewed, and updated regularly by technical contributors led by Vansh Shah. Every step-by-step tutorial reflects verified browser workflows, supported file codecs, realistic quality limits, and transparent copyright guidance.</p><h2>Corrections &amp; Content Independence</h2><p>Product comparisons and tool recommendations are evaluated independently using hands-on testing. Whenever format specifications or software capabilities change, our editorial team updates existing guides and stamps the revised date clearly on each page.</p>`,
+    accessibility: `<h2>Commitment to Web Accessibility</h2><p>All Tool Master strives to conform with WCAG 2.1 Level AA usability criteria by maintaining keyboard-navigable forms, descriptive button and ARIA labels, clear typographic contrast in both light and dark themes, and responsive mobile-friendly controls across all converters and studio editors.</p><h2>Assistive Technology &amp; Feedback</h2><p>If you encounter any keyboard trap, unlabeled control, contrast barrier, or screen-reader issue on any tool page or studio modal, please email <a href="mailto:vhshah1711@gmail.com">vhshah1711@gmail.com</a> with the page URL so we can prioritize an accessibility fix.</p>`,
+    'affiliate-disclosure': `<h2>Transparent Partner &amp; Affiliate Relationships</h2><p>All core document converters, AI note generators, and browser utilities on this platform are 100% free to use with no paywalls. To cover cloud server hosting, FFmpeg bandwidth, AI inference, and engineering maintenance costs, certain dedicated partner deal pages contain affiliate links to third-party software services.</p><h2>Editorial Integrity</h2><p>Clicking and purchasing through a partner link may earn All Tool Master a commission at no additional cost to you. Partner compensation never alters our editorial reviews, comparison benchmarks, or tool documentation accuracy.</p>`,
+    author: `<h2>About Vansh Hemanshu Shah</h2><p><strong>Vansh Hemanshu Shah</strong> is a creative full-stack developer, AI engineer, and multimedia technologist based in Mumbai, India. He founded All Tool Master to unify everyday document, media, PDF, and AI productivity workflows inside one clean, fast, accessible web workspace.</p><h2>Technical Focus &amp; Experience</h2><p>His work spans frontend React architectures, HTML5 Canvas and WebGL motion graphics, video post-production pipelines with FFmpeg, server-side Node.js document processing, and multimodal generative AI workflows built for students, creators, and teams worldwide.</p>`,
+    portfolio: `<h2>Selected Engineering &amp; Creative Work</h2><p>Explore full-stack web engineering applications, real-time HTML5 canvas editors, video post-production and 3D parallax pipelines, VFX tracking breakdowns, and generative AI productivity tools designed and built by Vansh Hemanshu Shah.</p><h2>Core Technical Capabilities</h2><p>Specializing in React, TypeScript/JavaScript, Node.js, Python, Docker, FFmpeg media engineering, Adobe After Effects/Premiere Pro motion workflows, and modern AI integrations tailored for fast consumer web applications.</p>`
   };
 
   // 3. Info static pages
@@ -358,17 +370,21 @@ function prerender() {
     const title = infoPageTitles[route.view];
     const desc = infoPageDescs[route.view];
     const h1 = title.split(' — ')[0].split(' | ')[0];
+    const isAuthorAlias = route.path === '/author';
+    const toolsSummaryHtml = `<h2>Popular Utilities</h2><ul>${tools.filter(t => t.routes && t.routes[0]).slice(0, 8).map(t => `<li><a href="${escapeAttr(t.routes[0])}">${escapeHtml(t.title)}</a></li>`).join('')}</ul>`;
     pagesToPrerender.push({
       path: route.path,
+      canonicalPath: isAuthorAlias ? '/author/vansh-shah' : route.path,
       title,
       desc,
       h1,
-      noindex: false,
+      noindex: isAuthorAlias,
       bodyHtml: wrapBodyHtml(`
         <article>
           <h1>${escapeHtml(h1)}</h1>
           <p>${escapeHtml(desc)}</p>
           ${infoPageDetails[route.view] || ''}
+          ${toolsSummaryHtml}
         </article>
       `),
       schemas: [
@@ -545,12 +561,16 @@ function prerender() {
         </article>
       `);
 
+      const primaryRoute = tool.routes[0];
+      const isPrimaryOrDifferentiated = route === primaryRoute || route === '/url-to-mp4-converter';
+
       pagesToPrerender.push({
         path: route,
+        canonicalPath: isPrimaryOrDifferentiated ? route : primaryRoute,
         title,
         desc,
         h1,
-        noindex: false,
+        noindex: !isPrimaryOrDifferentiated,
         bodyHtml: toolBodyHtml,
         schemas
       });
@@ -629,12 +649,15 @@ function prerender() {
       </article>
     `);
 
+    const wordCount = (post.content || '').trim().split(/\s+/).length;
+    const isThinPost = wordCount < 250 || post.slug.includes('namecheap-review-domain-hosting-deals');
+
     pagesToPrerender.push({
       path: `/blog/${post.slug}`,
       title,
       desc,
       h1,
-      noindex: false,
+      noindex: isThinPost,
       bodyHtml: blogBodyHtml,
       schemas
     });
@@ -662,8 +685,9 @@ function prerender() {
       () => `<div id="root">${rootHtml}</div>`
     );
     
-    // Replace canonical URL (homepage has trailing slash, subpages do not)
-    const canonicalUrl = `${DOMAIN}${page.path === '/' ? '/' : page.path.replace(/\/+$/, '')}`;
+    // Replace canonical URL (homepage has trailing slash, subpages do not; alias routes point to primary canonical)
+    const targetCanonical = page.canonicalPath || page.path;
+    const canonicalUrl = `${DOMAIN}${targetCanonical === '/' ? '/' : targetCanonical.replace(/\/+$/, '')}`;
     html = html.replace(
       /<link rel="canonical" href="[^"]*" id="canonical-url" \/>/g,
       () => `<link rel="canonical" href="${escapeAttr(canonicalUrl)}" id="canonical-url" />`

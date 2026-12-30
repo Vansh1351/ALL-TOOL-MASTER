@@ -679,15 +679,32 @@ export default function App() {
       descMeta.setAttribute('content', desc);
     }
     
+    // Compute canonical path (duplicate tool aliases canonicalize to primary route)
+    let canonicalPath = cleanPath;
+    let isAliasOrThin = false;
+    if (view === 'tool-page' && activeTool && activeTool.routes && activeTool.routes.length > 0) {
+      const primaryToolRoute = activeTool.routes[0];
+      if (cleanPath !== primaryToolRoute && cleanPath !== '/url-to-mp4-converter') {
+        canonicalPath = primaryToolRoute;
+        isAliasOrThin = true;
+      }
+    } else if (view === 'blog-post' && selectedBlogSlug) {
+      const currentPost = BLOG_POSTS.find(p => p.slug === selectedBlogSlug);
+      const wordCount = currentPost ? (currentPost.content || '').trim().split(/\s+/).length : 0;
+      if (wordCount < 250 || selectedBlogSlug.includes('namecheap-review-domain-hosting-deals')) {
+        isAliasOrThin = true;
+      }
+    }
+
     // Update canonical URL
     const canonicalLink = document.getElementById('canonical-url');
     if (canonicalLink) {
-      canonicalLink.setAttribute('href', `https://alltoolmaster.me${cleanPath}`);
+      canonicalLink.setAttribute('href', `https://alltoolmaster.me${canonicalPath}`);
     }
     
     // Update og:url, og:title, og:description
     const ogUrl = document.getElementById('og-url');
-    if (ogUrl) ogUrl.setAttribute('content', `https://alltoolmaster.me${path}`);
+    if (ogUrl) ogUrl.setAttribute('content', `https://alltoolmaster.me${canonicalPath}`);
     const ogTitle = document.getElementById('og-title');
     if (ogTitle) ogTitle.setAttribute('content', ogTitleVal || title);
     const ogDesc = document.getElementById('og-desc');
@@ -699,12 +716,14 @@ export default function App() {
     const twDesc = document.getElementById('twitter-desc');
     if (twDesc) twDesc.setAttribute('content', ogDescVal || desc);
 
-    // Noindex control for low-value pages
+    // Noindex control for policy, affiliate deals, duplicate alias routes, and stub posts
     const robotsMeta = document.getElementById('robots-meta');
     const noindexViews = ['privacy', 'terms', 'dmca', 'disclaimer', 'deals', 'analytics-dashboard'];
     if (robotsMeta) {
       if (noindexViews.includes(view)) {
         robotsMeta.setAttribute('content', 'noindex, nofollow');
+      } else if (isAliasOrThin) {
+        robotsMeta.setAttribute('content', 'noindex, follow');
       } else {
         robotsMeta.setAttribute('content', 'index, follow');
       }

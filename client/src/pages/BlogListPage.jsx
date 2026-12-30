@@ -22,9 +22,13 @@ export default function BlogListPage({ navigate, category }) {
 
   const activeLabel = categoryMap[category] || 'All';
 
+  const substantivePosts = BLOG_POSTS.filter(
+    post => (post.content || '').trim().split(/\s+/).length >= 250
+  );
+
   const filteredPosts = activeLabel === 'All'
-    ? BLOG_POSTS
-    : BLOG_POSTS.filter(post => getToolCategory(post.relatedToolId) === activeLabel);
+    ? substantivePosts
+    : substantivePosts.filter(post => getToolCategory(post.relatedToolId) === activeLabel);
 
   const categories = [
     { label: 'All', slug: 'all' },

@@ -1543,42 +1543,42 @@ Studies show that over 80% of social media videos on TikTok, Instagram, and Link
   },
 
   'ai-humanizer': {
-    title: 'AI Humanizer & Text Paraphraser - Bypass AI Detectors Free | All Tool Master',
-    description: 'Humanize AI text to sound 100% natural and bypass AI detectors. High perplexity and burstiness text paraphraser with authentic human voice.',
-    h1: 'AI Humanizer & Text Paraphraser',
-    introduction: 'Transform rigid, predictable AI text from ChatGPT, Claude, and Gemini into rich, engaging, and genuinely human writing. Our AI Humanizer restructures repetitive syntax, removes robotic buzzwords, and varies sentence lengths to maximize perplexity and burstiness—consistently passing AI content detectors like Turnitin, GPTZero, and Originality.ai while keeping your core message intact.',
+    title: 'AI Text Polisher & Paraphraser - Natural Writing Tone Free | All Tool Master',
+    description: 'Polish stiff AI-generated drafts into clear, engaging, natural prose online for free. Improve sentence variety, flow, and readability instantly.',
+    h1: 'AI Humanizer & Natural Tone Paraphraser',
+    introduction: 'Transform rigid, repetitive drafts into clear, engaging, conversational writing. Our AI Text Polisher & Paraphraser smooths clunky transitions, removes generic buzzwords, and varies sentence rhythm so your articles, emails, and documentation sound natural and readable to human audiences.',
     howTo: [
-      'Paste your AI-generated draft, essay, or copy into the text area above.',
-      'Click "Process Command" to initiate humanizing paraphrasing.',
-      'Review the rewritten human text in the result box.',
-      'Click "Copy Text" to use your natural, undetectable content anywhere.'
+      'Paste your draft paragraph or copy into the text area above.',
+      'Click "Process Command" to polish tone and sentence cadence.',
+      'Review the rewritten natural prose in the result box.',
+      'Click "Copy Text" to use your refined content in emails, blogs, or presentations.'
     ],
     features: [
-      { title: 'Bypass AI Detectors', desc: 'Engineered to score 100% human on leading AI detection software.' },
-      { title: 'High Burstiness & Perplexity', desc: 'Mixes short rhythmic sentences with descriptive structures for natural cadence.' },
-      { title: 'Eliminates AI Buzzwords', desc: 'Removes cliches like "delve into", "tapestry", "in conclusion", and formulaic syntax.' },
-      { title: 'Preserves Original Meaning', desc: 'Maintains all facts, technical concepts, and key arguments with zero distortion.' }
+      { title: 'Natural Conversational Flow', desc: 'Smooths stiff phrasing and varies sentence rhythm for effortless human reading.' },
+      { title: 'High Readability & Clarity', desc: 'Replaces dense passive constructions with direct, active everyday language.' },
+      { title: 'Eliminates Formulaic Clichés', desc: 'Cleans repetitive filler phrases like "delve into", "tapestry", and "in conclusion".' },
+      { title: 'Preserves Original Meaning', desc: 'Maintains all facts, technical concepts, and key points with zero distortion.' }
     ],
     article: `
-### Why AI Humanization Matters in 2026
-Standard AI text often sounds monotone, overly formal, and repetitive, leading search engines to demote generic content and detection tools to flag student essays or client copy. All Tool Master\'s **AI Humanizer** re-infuses your writing with natural flow, varied cadence, and authentic human perspective.
+### Why Natural Tone Editing Matters
+Standard machine-generated drafts often sound monotone, overly formal, and repetitive, making blog posts, newsletters, and documentation harder for readers to follow. All Tool Master's **AI Humanizer & Text Paraphraser** helps writers edit and refine rough drafts with varied cadence and clear everyday voice.
 `,
     faqs: [
-      { question: 'Will the rewritten text pass AI detectors?', answer: 'Yes, our paraphrasing engine is tuned to produce human-level perplexity and burstiness that reads authentically.' },
+      { question: 'How does the AI text paraphraser improve my draft?', answer: 'It restructures repetitive sentence patterns, trims generic filler words, and improves readability while preserving your original meaning.' },
       { question: 'Is my text kept confidential?', answer: 'Yes. All Tool Master processes text in temporary server memory and never stores or trains models on your content.' }
     ]
   },
   '/ai-notes/humanizer': {
-    title: 'AI Humanizer — Rewrite AI Text to Human Free | All Tool Master',
-    description: 'Convert ChatGPT and AI text into authentic, undetectable human prose for free.'
+    title: 'AI Humanizer & Natural Tone Paraphraser Free | All Tool Master',
+    description: 'Polish stiff AI drafts into clear, natural, readable prose online for free.'
   },
   '/ai-notes/text-paraphraser': {
-    title: 'Free AI Text Paraphraser & Humanizer Online | All Tool Master',
-    description: 'Paraphrase and rewrite text with human tone, high perplexity, and no robotic cliches.'
+    title: 'Free AI Text Paraphraser & Clarity Editor Online | All Tool Master',
+    description: 'Paraphrase and rewrite text with natural human tone, varied cadence, and zero robotic clichés.'
   },
   '/ai-notes/bypass-ai': {
-    title: 'Bypass AI Detectors Free — AI to Human Text Converter | All Tool Master',
-    description: 'Make your AI essays, articles, and copy undetectable with natural human flow.'
+    title: 'Natural Tone Paraphraser — AI Text Polisher | All Tool Master',
+    description: 'Refine stiff drafts and repetitive copy into natural, engaging human prose online.'
   },
 
   'ai-resume-reviewer': {

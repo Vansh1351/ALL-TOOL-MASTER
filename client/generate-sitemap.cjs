@@ -4,23 +4,17 @@ const path = require('path');
 const domain = 'https://alltoolmaster.me';
 const dateStr = new Date().toISOString().split('T')[0];
 
-function getBlogSlugs() {
-  const blogDataPath = path.join(__dirname, 'src', 'blogData.js');
-  const blogDataNewPath = path.join(__dirname, 'src', 'blogDataNew.js');
-  
-  let content = '';
-  if (fs.existsSync(blogDataPath)) content += fs.readFileSync(blogDataPath, 'utf8');
-  if (fs.existsSync(blogDataNewPath)) content += fs.readFileSync(blogDataNewPath, 'utf8');
-  
-  const slugs = [];
-  const regex = /slug:\s*['"]([^'"]+)['"]/g;
-  let match;
-  while ((match = regex.exec(content)) !== null) {
-    if (!slugs.includes(match[1])) {
-      slugs.push(match[1]);
-    }
+async function getSubstantiveBlogSlugs() {
+  try {
+    const mod = await import('./src/blogData.js');
+    const posts = mod.BLOG_POSTS || [];
+    return posts
+      .filter(p => (p.content || '').trim().split(/\s+/).length >= 250 && !p.slug.includes('namecheap-review-domain-hosting-deals'))
+      .map(p => p.slug);
+  } catch (e) {
+    console.warn('Fallback blog slug parse:', e.message);
+    return [];
   }
-  return slugs;
 }
 
 function getToolRoutes() {
@@ -32,18 +26,20 @@ function getToolRoutes() {
   const regex = /routes:\s*\[([^\]]+)\]/g;
   let match;
   while ((match = regex.exec(content)) !== null) {
-    const routeStrings = match[1].split(',').map(s => s.trim().replace(/['"]/g, ''));
-    routeStrings.forEach(r => {
-      if (r && !routes.includes(r)) {
-        routes.push(r);
-      }
-    });
+    const routeStrings = match[1].split(',').map(s => s.trim().replace(/['"]/g, '')).filter(Boolean);
+    // Include ONLY primary canonical route (routes[0]) + differentiated /url-to-mp4-converter
+    if (routeStrings[0] && !routes.includes(routeStrings[0])) {
+      routes.push(routeStrings[0]);
+    }
+    if (routeStrings.includes('/url-to-mp4-converter') && !routes.includes('/url-to-mp4-converter')) {
+      routes.push('/url-to-mp4-converter');
+    }
   }
   return routes;
 }
 
-const generateSitemap = () => {
-  const slugs = getBlogSlugs();
+const generateSitemap = async () => {
+  const slugs = await getSubstantiveBlogSlugs();
   const toolRoutes = getToolRoutes();
   
   const staticRoutes = [

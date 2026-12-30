@@ -423,15 +423,15 @@ export const TOOLS_DATA = [
   {
     id: 'ai-humanizer',
     title: 'AI Humanizer & Text Paraphraser',
-    desc: 'Rewrite AI-generated text into natural, authentic human writing that bypasses AI detectors with high perplexity.',
+    desc: 'Rewrite stiff AI-generated drafts into natural, clear, conversational writing with improved readability.',
     icon: FiEdit3,
     color: '#10b981',
     category: 'AI Tool',
     routes: ['/ai-notes/humanizer', '/ai-notes/text-paraphraser', '/ai-notes/bypass-ai'],
     keywords: [
-      'ai humanizer', 'humanize ai text', 'bypass ai detector', 'ai text paraphraser', 'underectable ai free',
-      'rewrite ai text to human', 'humanize chatgpt text', 'stealth ai writer', 'ai to human text converter',
-      'quillbot alternative', 'bypass turnitin ai', 'ai text bypasser free'
+      'ai humanizer', 'humanize ai text', 'ai text paraphraser', 'natural tone rewriter',
+      'rewrite ai text to human', 'polish ai draft', 'clarity paraphraser', 'ai to human text converter',
+      'quillbot alternative', 'editorial tone editor', 'readability rewriter'
     ]
   },
   {
