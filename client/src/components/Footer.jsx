@@ -136,6 +136,7 @@ export default function Footer({ setView, navigate }) {
               <a href="/utility" onClick={(e) => { e.preventDefault(); handleLinkClick('utility'); }} style={{ ...linkStyle, fontWeight: '700' }}>Digital Utilities</a>
               <a href="/url-to-mp4-converter" onClick={(e) => { e.preventDefault(); if (typeof window !== 'undefined') window.history.pushState({}, '', '/url-to-mp4-converter'); handleToolClick('url-to-mp4'); }} style={linkStyle}>URL to MP4 Converter</a>
               <a href="/convert/mp4-to-mp3" onClick={(e) => { e.preventDefault(); if (typeof window !== 'undefined') window.history.pushState({}, '', '/convert/mp4-to-mp3'); handleToolClick('mp4-to-mp3'); }} style={linkStyle}>MP4 to MP3 Converter</a>
+              <a href="/gemini-watermark-remover" onClick={(e) => { e.preventDefault(); if (typeof window !== 'undefined') window.history.pushState({}, '', '/gemini-watermark-remover'); handleToolClick('gemini-watermark-remover'); }} style={linkStyle}>Gemini Watermark Remover</a>
               <a href="/blog" onClick={(e) => { e.preventDefault(); handleLinkClick('blog-list'); }} style={{ ...linkStyle, fontWeight: '700' }}>Blog Articles</a>
               <a href="/about" onClick={(e) => { e.preventDefault(); handleLinkClick('about'); }} style={linkStyle}>About Us</a>
               <a href="/author/vansh-shah" onClick={(e) => { e.preventDefault(); handleLinkClick('author'); }} style={linkStyle}>About the Author</a>

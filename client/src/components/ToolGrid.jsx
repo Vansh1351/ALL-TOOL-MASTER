@@ -299,10 +299,11 @@ export const TOOLS_DATA = [
     desc: 'Remove Gemini, Google Flow & Veo corner watermarks across Video, Image & Audio + strip C2PA/EXIF metadata.',
     icon: FiStar,
     color: '#3b82f6',
-    category: 'Utility',
+    category: 'AI Tool',
     routes: ['/gemini-watermark-remover', '/utility/gemini-watermark-remover', '/synthid-remover'],
     keywords: [
-      'gemini watermark remover', 'google flow watermark remover', 'veo watermark remover', 'synthid remover',
+      'gemini watermark remover', 'gemini water mark remover', 'water mark remover', 'water mark',
+      'google flow watermark remover', 'veo watermark remover', 'synthid remover', 'synth id remover',
       'remove gemini logo from video', 'remove gemini sparkle from image', 'ai video watermark cleaner',
       'c2pa metadata remover', 'flow video cleaner', 'ai audio metadata cleaner'
     ]
@@ -600,7 +601,7 @@ export const TOOLS_DATA = [
       '/remove-timestamp-from-photo'
     ],
     keywords: [
-      'watermark remover', 'remove watermark from image', 'logo remover', 'remove text from image',
+      'watermark remover', 'water mark remover', 'water mark', 'remove watermark from image', 'logo remover', 'remove text from image',
       'erase watermark online free', 'timestamp remover', 'cleanup screenshot markings', 'photo cleanup tool'
     ]
   },
@@ -774,21 +775,31 @@ export default function ToolGrid({ filterText, onSelectTool, bookmarks = [], tog
         const desc = tool.desc.toLowerCase();
         const category = tool.category.toLowerCase();
         const keywords = tool.keywords || [];
+        const compactQuery = query.replace(/[\s\-_]+/g, '');
+        const compactTitle = title.replace(/[\s\-_]+/g, '');
+        const compactDesc = desc.replace(/[\s\-_]+/g, '');
 
         // Exact title match: highest priority
-        if (title === query) {
+        if (title === query || compactTitle === compactQuery) {
           score += 1000;
-        } else if (title.includes(query)) {
+        } else if (title.includes(query) || (compactQuery.length >= 3 && compactTitle.includes(compactQuery))) {
           score += 500;
         }
 
         // Exact keyword match: very high priority
-        const hasExactKeyword = keywords.some(kw => kw.toLowerCase() === query);
+        const hasExactKeyword = keywords.some(kw => {
+          const kl = kw.toLowerCase();
+          return kl === query || kl.replace(/[\s\-_]+/g, '') === compactQuery;
+        });
         if (hasExactKeyword) {
           score += 800;
         } else {
-          // Substring/partial keyword match
-          const keywordMatches = keywords.filter(kw => kw.toLowerCase().includes(query) || query.includes(kw.toLowerCase()));
+          // Substring/partial keyword match (handles spaced words like "water mark remover")
+          const keywordMatches = keywords.filter(kw => {
+            const kl = kw.toLowerCase();
+            const ckl = kl.replace(/[\s\-_]+/g, '');
+            return kl.includes(query) || query.includes(kl) || (compactQuery.length >= 3 && (ckl.includes(compactQuery) || compactQuery.includes(ckl)));
+          });
           if (keywordMatches.length > 0) {
             score += 300 * keywordMatches.length;
           }
@@ -802,7 +813,7 @@ export default function ToolGrid({ filterText, onSelectTool, bookmarks = [], tog
         }
 
         // Description match
-        if (desc.includes(query)) {
+        if (desc.includes(query) || (compactQuery.length >= 3 && compactDesc.includes(compactQuery))) {
           score += 100;
         }
 

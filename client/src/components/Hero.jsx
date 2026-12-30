@@ -69,7 +69,7 @@ export default function Hero({ searchVal, setSearchVal, scrollToTools }) {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px', alignItems: 'center' }} className="popular-tags-container">
               <span style={{ fontSize: '12.5px', color: 'var(--text-muted)', fontWeight: '600' }}>Popular Searches:</span>
               {[
-                'mp4', 'pdf', 'jpg', 'zip', 'youtube', 'instagram', 'ai notes'
+                'gemini watermark', 'watermark remover', 'mp4', 'pdf', 'jpg', 'zip', 'youtube', 'ai notes'
               ].map((tag) => (
                 <button
                   key={tag}
