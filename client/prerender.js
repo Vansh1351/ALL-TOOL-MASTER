@@ -49,6 +49,113 @@ function parseDateToISO(dateStr) {
   return '2026-06-15';
 }
 
+// Escape text safely for HTML bodies and attributes
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function escapeAttr(str) {
+  return escapeHtml(str).replace(/"/g, '&quot;');
+}
+
+// Convert markdown subset into clean semantic HTML for crawlers
+function markdownToHtml(md) {
+  if (!md) return '';
+  const formatInline = (txt) =>
+    escapeHtml(txt)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+
+  return String(md)
+    .replace(/\r\n/g, '\n')
+    .split(/\n\n+/)
+    .map(block => {
+      const t = block.trim();
+      if (!t) return '';
+      const lines = t.split('\n');
+      const out = [];
+      let bodyStart = 0;
+
+      if (lines[0].startsWith('### ')) {
+        out.push(`<h3>${formatInline(lines[0].replace(/^###\s+/, ''))}</h3>`);
+        bodyStart = 1;
+      } else if (lines[0].startsWith('## ')) {
+        out.push(`<h2>${formatInline(lines[0].replace(/^##\s+/, ''))}</h2>`);
+        bodyStart = 1;
+      } else if (lines[0].startsWith('# ')) {
+        out.push(`<h2>${formatInline(lines[0].replace(/^#\s+/, ''))}</h2>`);
+        bodyStart = 1;
+      }
+
+      const rest = lines.slice(bodyStart).join('\n').trim();
+      if (!rest) return out.join('\n');
+
+      if (rest.startsWith('* ') || rest.startsWith('- ')) {
+        const items = rest
+          .split('\n')
+          .map(line => `<li>${formatInline(line.replace(/^[\*\-]\s+/, '').trim())}</li>`)
+          .join('');
+        out.push(`<ul>${items}</ul>`);
+      } else if (/^\d+\.\s+/.test(rest)) {
+        const items = rest
+          .split('\n')
+          .map(line => `<li>${formatInline(line.replace(/^\d+\.\s+/, '').trim())}</li>`)
+          .join('');
+        out.push(`<ol>${items}</ol>`);
+      } else {
+        out.push(`<p>${formatInline(rest)}</p>`);
+      }
+      return out.join('\n');
+    })
+    .filter(Boolean)
+    .join('\n');
+}
+
+const SITE_HEADER_HTML = `<header style="padding:16px 24px;border-bottom:1px solid #1e293b;">
+  <nav aria-label="Main navigation" style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;">
+    <a href="/"><strong>All Tool Master</strong></a>
+    <a href="/converter">File Converters</a>
+    <a href="/downloader">Video Downloaders</a>
+    <a href="/ai-notes">AI Notes &amp; Subtitles</a>
+    <a href="/utility">Digital Utilities</a>
+    <a href="/url-to-mp4-converter">URL to MP4 Converter</a>
+    <a href="/blog">Blog</a>
+    <a href="/about">About Us</a>
+    <a href="/faqs">FAQs</a>
+    <a href="/contact">Contact Us</a>
+  </nav>
+</header>`;
+
+const SITE_FOOTER_HTML = `<footer style="padding:24px;border-top:1px solid #1e293b;margin-top:40px;">
+  <p><strong>All Tool Master</strong> by Vansh Shah — Free online file converters, public media tools, and AI productivity utilities.</p>
+  <nav aria-label="Footer navigation" style="display:flex;flex-wrap:wrap;gap:14px;">
+    <a href="/converter">All File Converters</a>
+    <a href="/downloader">Video Downloaders</a>
+    <a href="/ai-notes">AI Notes &amp; Subtitles</a>
+    <a href="/utility">Utilities</a>
+    <a href="/url-to-mp4-converter">URL to MP4 Converter</a>
+    <a href="/convert/mp4-to-mp3">MP4 to MP3 Converter</a>
+    <a href="/downloader/youtube">YouTube Downloader</a>
+    <a href="/ai-notes/subtitles">AI Subtitles Generator</a>
+    <a href="/blog">Guides &amp; Blog</a>
+    <a href="/about">About Us</a>
+    <a href="/contact">Contact Us</a>
+    <a href="/privacy">Privacy Policy</a>
+    <a href="/terms">Terms of Service</a>
+    <a href="/disclaimer">Disclaimer</a>
+    <a href="/dmca">DMCA Notice</a>
+    <a href="/cookie-policy">Cookie Policy</a>
+  </nav>
+</footer>`;
+
+function wrapBodyHtml(innerHtml) {
+  return `${SITE_HEADER_HTML}<main style="max-width:960px;margin:0 auto;padding:24px;">${innerHtml}</main>${SITE_FOOTER_HTML}`;
+}
+
 function prerender() {
   const distDir = path.join(__dirname, 'dist');
   const indexHtmlPath = path.join(distDir, 'index.html');
@@ -123,12 +230,37 @@ function prerender() {
   const pagesToPrerender = [];
 
   // 1. Homepage (special rewrite directly to dist/index.html)
+  const homeToolsHtml = tools
+    .filter(t => t.routes && t.routes.length > 0)
+    .map(t => `<li><a href="${escapeAttr(t.routes[0])}">${escapeHtml(t.title)}</a> — ${escapeHtml(t.desc)}</li>`)
+    .join('\n');
+  const homeBlogsHtml = BLOG_POSTS.slice(0, 12)
+    .map(p => `<li><a href="/blog/${escapeAttr(p.slug)}">${escapeHtml(p.title)}</a></li>`)
+    .join('\n');
+
   pagesToPrerender.push({
     path: '/',
     title: 'All Tool Master — Free Online File Converter, Downloader & AI Notes',
     desc: 'Free online tools to convert PDF, Word, images and videos. Download videos from YouTube, Instagram & TikTok. AI-powered notes and transcription. No signup needed.',
     h1: 'Convert Files, Download Videos, & Create AI Notes Instantly',
     noindex: false,
+    bodyHtml: wrapBodyHtml(`
+      <article>
+        <h1>Convert Files, Download Videos, &amp; Create AI Notes Instantly</h1>
+        <p>Welcome to <strong>All Tool Master</strong>, an all-in-one free online suite for converting documents, images, audio, and video files, preparing personal public video archives, generating AI lecture notes and subtitles, and running creative studio tools directly in your browser without mandatory account registration.</p>
+        <h2>Core Tool Categories</h2>
+        <ul>
+          <li><a href="/converter"><strong>Free File Converters</strong></a> — Convert PDF, Word (DOCX), JPG, PNG, HEIC, WebP, MOV, MP4, MP3, and WAV files online.</li>
+          <li><a href="/downloader"><strong>Video &amp; Audio Link Tools</strong></a> — Save public-domain and authorized web clips cleanly as MP4 or MP3 via <a href="/url-to-mp4-converter">URL to MP4 Converter</a> or <a href="/downloader/youtube">YouTube Downloader</a>.</li>
+          <li><a href="/ai-notes"><strong>AI Notes &amp; Subtitles</strong></a> — Turn videos, audio recordings, and PDFs into transcripts, SRT/VTT subtitles, lecture notes, and study guides.</li>
+          <li><a href="/utility"><strong>Digital Utilities &amp; Creative Studio</strong></a> — Extract ZIP archives, compress large files, build ATS-friendly resumes, and generate 3D parallax videos.</li>
+        </ul>
+        <h2>All Free Online Tools</h2>
+        <ul>${homeToolsHtml}</ul>
+        <h2>Latest Tutorials &amp; Guides</h2>
+        <ul>${homeBlogsHtml}</ul>
+      </article>
+    `),
     schemas: [
       {
         '@context': 'https://schema.org',
@@ -157,12 +289,35 @@ function prerender() {
 
   // 2. Hub pages
   hubRoutes.forEach(route => {
+    const h1 = route.title.split(' — ')[0].split(' | ')[0];
+    const catMap = {
+      '/converter': ['Converter'],
+      '/downloader': ['Downloader'],
+      '/ai-notes': ['AI Tool'],
+      '/utility': ['Utility', 'AI Creative Studio']
+    };
+    let listHtml = '';
+    if (route.path === '/blog') {
+      listHtml = `<h2>All Tutorials &amp; Articles</h2><ul>${BLOG_POSTS.map(p => `<li><a href="/blog/${escapeAttr(p.slug)}">${escapeHtml(p.title)}</a> — ${escapeHtml(p.excerpt)}</li>`).join('\n')}</ul>`;
+    } else {
+      const cats = catMap[route.path] || [];
+      const matched = tools.filter(t => t.routes && t.routes.length > 0 && cats.includes(t.category));
+      listHtml = `<h2>Available Tools</h2><ul>${matched.map(t => `<li><a href="${escapeAttr(t.routes[0])}">${escapeHtml(t.title)}</a> — ${escapeHtml(t.desc)}</li>`).join('\n')}</ul>`;
+    }
+
     pagesToPrerender.push({
       path: route.path,
       title: route.title,
       desc: route.desc,
-      h1: route.title.split(' — ')[0].split(' | ')[0],
+      h1,
       noindex: false,
+      bodyHtml: wrapBodyHtml(`
+        <article>
+          <h1>${escapeHtml(h1)}</h1>
+          <p>${escapeHtml(route.desc)}</p>
+          ${listHtml}
+        </article>
+      `),
       schemas: [
         {
           '@context': 'https://schema.org',
@@ -186,16 +341,36 @@ function prerender() {
     });
   });
 
+  const infoPageDetails = {
+    about: '<p>All Tool Master is an independent web utility platform developed by Vansh Shah in Mumbai, India. Our mission is to give students, educators, developers, and creators fast browser-based tools for document conversion, media formatting, and AI note generation with zero mandatory signup walls.</p>',
+    contact: '<p>Have a question, bug report, or partnership inquiry? Email us directly at <a href="mailto:vhshah1711@gmail.com">vhshah1711@gmail.com</a>. We review all support messages and feature suggestions regularly.</p>',
+    faqs: '<h2>General Questions</h2><p>Every utility on All Tool Master works directly inside modern desktop and mobile browsers without requiring paid subscriptions or account registration. Temporary uploaded files are automatically cleared after processing.</p>',
+    'cookie-policy': '<p>We use essential browser storage for interface preferences and third-party Google AdSense advertising cookies. You can manage personalized ads anytime via Google Ads Settings (https://adssettings.google.com).</p>',
+    'editorial-policy': '<p>All guides, tool tutorials, and reference manuals published on All Tool Master are written, fact-checked, and updated regularly to reflect current web formats, privacy best practices, and workflow standards.</p>',
+    accessibility: '<p>All Tool Master aims to meet WCAG 2.1 Level AA usability criteria with keyboard-friendly navigation, clear typography contrast, and responsive layouts across desktop and mobile viewports.</p>',
+    'affiliate-disclosure': '<p>Some partner tool recommendations and hosting guides may contain affiliate links. If you choose to purchase through a partner link, All Tool Master may earn a commission at no extra cost to you.</p>',
+    author: '<p><strong>Vansh Hemanshu Shah</strong> is a creative web engineer and multimedia developer from Mumbai, India, specializing in full-stack applications, video tooling, and AI productivity workflows.</p>',
+    portfolio: '<p>Explore software engineering projects, video post-production workflows, motion design experiments, and generative AI web utilities created by Vansh Hemanshu Shah.</p>'
+  };
+
   // 3. Info static pages
   staticRoutes.forEach(route => {
     const title = infoPageTitles[route.view];
     const desc = infoPageDescs[route.view];
+    const h1 = title.split(' — ')[0].split(' | ')[0];
     pagesToPrerender.push({
       path: route.path,
       title,
       desc,
-      h1: title.split(' — ')[0].split(' | ')[0],
+      h1,
       noindex: false,
+      bodyHtml: wrapBodyHtml(`
+        <article>
+          <h1>${escapeHtml(h1)}</h1>
+          <p>${escapeHtml(desc)}</p>
+          ${infoPageDetails[route.view] || ''}
+        </article>
+      `),
       schemas: [
         {
           '@context': 'https://schema.org',
@@ -220,13 +395,27 @@ function prerender() {
   });
 
   // 4. Excluded pages (noindex)
+  const excludedExtra = {
+    '/privacy': '<p>We respect your privacy and do not store or sell uploaded files. Third-party advertising partners, including Google AdSense, use cookies to serve relevant ads; manage preferences at https://adssettings.google.com. Contact: vhshah1711@gmail.com.</p>',
+    '/terms': '<p>By using All Tool Master, you agree to process only files and public links that you own or have permission to access under applicable copyright law.</p>',
+    '/dmca': '<p>If you believe copyrighted content has been referenced improperly, please submit a detailed DMCA notice to vhshah1711@gmail.com.</p>',
+    '/disclaimer': '<p>All conversion and AI tools on All Tool Master are provided for lawful personal, educational, and authorized productivity workflows on an as-is basis.</p>'
+  };
   excludedRoutes.forEach(route => {
+    const h1 = route.title.split(' | ')[0];
     pagesToPrerender.push({
       path: route.path,
       title: route.title,
       desc: route.desc,
-      h1: route.title.split(' | ')[0],
+      h1,
       noindex: true,
+      bodyHtml: wrapBodyHtml(`
+        <article>
+          <h1>${escapeHtml(h1)}</h1>
+          <p>${escapeHtml(route.desc)}</p>
+          ${excludedExtra[route.path] || ''}
+        </article>
+      `),
       schemas: []
     });
   });
@@ -258,16 +447,9 @@ function prerender() {
         name: seoInfo?.h1 || tool.title,
         url: `${DOMAIN}${route}`,
         description: desc,
-        applicationCategory: 'UtilityApplication',
-        operatingSystem: 'Any',
-        browserRequirements: 'Requires JavaScript',
-        aggregateRating: {
-          '@type': 'AggregateRating',
-          ratingValue: '4.9',
-          reviewCount: '1240',
-          bestRating: '5',
-          worstRating: '1'
-        },
+        applicationCategory: (tool.category === 'Downloader' || tool.category === 'Converter') ? 'MultimediaApplication' : 'UtilityApplication',
+        operatingSystem: 'All',
+        browserRequirements: 'Requires JavaScript. Works in modern desktop and mobile browsers.',
         offers: {
           '@type': 'Offer',
           price: '0',
@@ -276,7 +458,7 @@ function prerender() {
         provider: {
           '@type': 'Organization',
           name: 'All Tool Master',
-          url: DOMAIN
+          url: `${DOMAIN}/`
         }
       };
 
@@ -322,12 +504,54 @@ function prerender() {
         });
       }
 
+      const introText = seoInfo?.introduction || desc;
+      const howToHtml = Array.isArray(seoInfo?.howTo) && seoInfo.howTo.length > 0
+        ? `<section><h2>How to Use ${escapeHtml(h1)}</h2><ol>${seoInfo.howTo.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol></section>`
+        : '';
+      const featuresHtml = Array.isArray(seoInfo?.features) && seoInfo.features.length > 0
+        ? `<section><h2>Key Features</h2><ul>${seoInfo.features.map(f => `<li><strong>${escapeHtml(f.title)}:</strong> ${escapeHtml(f.desc)}</li>`).join('')}</ul></section>`
+        : '';
+      const articleHtml = seoInfo?.article
+        ? `<section><h2>Complete Guide &amp; Reference Manual</h2>${markdownToHtml(seoInfo.article)}</section>`
+        : '';
+      const faqsHtml = Array.isArray(seoInfo?.faqs) && seoInfo.faqs.length > 0
+        ? `<section><h2>Frequently Asked Questions</h2>${seoInfo.faqs.map(f => `<div><h3>${escapeHtml(f.question)}</h3><p>${escapeHtml(f.answer)}</p></div>`).join('')}</section>`
+        : '';
+      const noticeHtml = tool.category === 'Downloader'
+        ? `<p><strong>Authorized &amp; Personal Use Only:</strong> Use this tool strictly for public-domain videos, Creative Commons content, or media you own or have permission to save.</p>`
+        : '';
+
+      const preferredRel = Array.isArray(seoInfo?.relatedTools)
+        ? seoInfo.relatedTools.map(id => tools.find(t => t.id === id)).filter(Boolean)
+        : [];
+      const relList = preferredRel.length > 0
+        ? preferredRel
+        : tools.filter(t => t.id !== tool.id && t.category === tool.category && t.routes && t.routes.length > 0).slice(0, 4);
+      const relatedHtml = relList.length > 0
+        ? `<aside><h2>Related Tools</h2><ul>${relList.filter(t => t.routes && t.routes[0]).map(t => `<li><a href="${escapeAttr(t.routes[0])}">${escapeHtml(t.title)}</a> — ${escapeHtml(t.desc)}</li>`).join('')}</ul></aside>`
+        : '';
+
+      const toolBodyHtml = wrapBodyHtml(`
+        <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="${escapeAttr(parentPath)}">${escapeHtml(parentName)}</a> / <span>${escapeHtml(h1)}</span></nav>
+        <article>
+          <h1>${escapeHtml(h1)}</h1>
+          <p>${escapeHtml(introText)}</p>
+          ${noticeHtml}
+          ${howToHtml}
+          ${featuresHtml}
+          ${articleHtml}
+          ${faqsHtml}
+          ${relatedHtml}
+        </article>
+      `);
+
       pagesToPrerender.push({
         path: route,
         title,
         desc,
         h1,
         noindex: false,
+        bodyHtml: toolBodyHtml,
         schemas
       });
     });
@@ -393,12 +617,25 @@ function prerender() {
 
     const schemas = [articleSchema, breadcrumbs];
 
+    const relatedBlogTool = post.relatedToolId ? tools.find(t => t.id === post.relatedToolId) : null;
+    const blogBodyHtml = wrapBodyHtml(`
+      <nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/blog">Blog</a> / <span>${escapeHtml(post.title)}</span></nav>
+      <article>
+        <h1>${escapeHtml(post.title)}</h1>
+        <p>By ${escapeHtml(post.author || 'Vansh Shah')} &bull; ${escapeHtml(post.date || '')} &bull; ${escapeHtml(post.readTime || '5 min read')}</p>
+        <p><strong>${escapeHtml(post.excerpt)}</strong></p>
+        ${markdownToHtml(post.content)}
+        ${relatedBlogTool && relatedBlogTool.routes && relatedBlogTool.routes[0] ? `<aside><h2>Try the Related Tool</h2><p><a href="${escapeAttr(relatedBlogTool.routes[0])}">${escapeHtml(relatedBlogTool.title)}</a> — ${escapeHtml(relatedBlogTool.desc)}</p></aside>` : ''}
+      </article>
+    `);
+
     pagesToPrerender.push({
       path: `/blog/${post.slug}`,
       title,
       desc,
       h1,
       noindex: false,
+      bodyHtml: blogBodyHtml,
       schemas
     });
   });
@@ -410,61 +647,62 @@ function prerender() {
     let html = templateHtml;
     
     // Replace title
-    html = html.replace(/<title>[^<]*<\/title>/g, `<title>${page.title}</title>`);
+    html = html.replace(/<title>[^<]*<\/title>/g, () => `<title>${escapeHtml(page.title)}</title>`);
     
     // Replace description
     html = html.replace(
       /<meta name="description" content="[^"]*" \/>/g,
-      `<meta name="description" content="${page.desc}" />`
+      () => `<meta name="description" content="${escapeAttr(page.desc)}" />`
     );
 
-    // Inject fallback H1 and description in body for crawlers
+    // Inject full semantic HTML inside root for search crawlers and AdSense verification
+    const rootHtml = page.bodyHtml || `<h1>${escapeHtml(page.h1)}</h1><p>${escapeHtml(page.desc)}</p>`;
     html = html.replace(
       /<div id="root"><\/div>/g,
-      `<div id="root"><h1>${page.h1}</h1><p>${page.desc}</p></div>`
+      () => `<div id="root">${rootHtml}</div>`
     );
     
-    // Replace canonical URL
-    const canonicalUrl = `${DOMAIN}${page.path === '/' ? '' : page.path}`;
+    // Replace canonical URL (homepage has trailing slash, subpages do not)
+    const canonicalUrl = `${DOMAIN}${page.path === '/' ? '/' : page.path.replace(/\/+$/, '')}`;
     html = html.replace(
       /<link rel="canonical" href="[^"]*" id="canonical-url" \/>/g,
-      `<link rel="canonical" href="${canonicalUrl}" id="canonical-url" />`
+      () => `<link rel="canonical" href="${escapeAttr(canonicalUrl)}" id="canonical-url" />`
     );
 
     // Replace Open Graph title, description, url
     html = html.replace(
       /<meta property="og:title" id="og-title" content="[^"]*" \/>/g,
-      `<meta property="og:title" id="og-title" content="${page.title}" />`
+      () => `<meta property="og:title" id="og-title" content="${escapeAttr(page.title)}" />`
     );
     html = html.replace(
       /<meta property="og:description" id="og-desc" content="[^"]*" \/>/g,
-      `<meta property="og:description" id="og-desc" content="${page.desc}" />`
+      () => `<meta property="og:description" id="og-desc" content="${escapeAttr(page.desc)}" />`
     );
     html = html.replace(
       /<meta property="og:url" id="og-url" content="[^"]*" \/>/g,
-      `<meta property="og:url" id="og-url" content="${canonicalUrl}" />`
+      () => `<meta property="og:url" id="og-url" content="${escapeAttr(canonicalUrl)}" />`
     );
 
     // Replace Twitter Card title, description
     html = html.replace(
       /<meta name="twitter:title" id="twitter-title" content="[^"]*" \/>/g,
-      `<meta name="twitter:title" id="twitter-title" content="${page.title}" />`
+      () => `<meta name="twitter:title" id="twitter-title" content="${escapeAttr(page.title)}" />`
     );
     html = html.replace(
       /<meta name="twitter:description" id="twitter-desc" content="[^"]*" \/>/g,
-      `<meta name="twitter:description" id="twitter-desc" content="${page.desc}" />`
+      () => `<meta name="twitter:description" id="twitter-desc" content="${escapeAttr(page.desc)}" />`
     );
 
     // Update robots meta tag for noindex pages
     if (page.noindex) {
       html = html.replace(
         /<meta id="robots-meta" name="robots" content="index, follow" \/>/g,
-        `<meta id="robots-meta" name="robots" content="noindex, nofollow" />`
+        '<meta id="robots-meta" name="robots" content="noindex, nofollow" />'
       );
     } else {
       html = html.replace(
         /<meta id="robots-meta" name="robots" content="index, follow" \/>/g,
-        `<meta id="robots-meta" name="robots" content="index, follow" />`
+        '<meta id="robots-meta" name="robots" content="index, follow" />'
       );
     }
 
@@ -472,7 +710,7 @@ function prerender() {
     const schemaStr = JSON.stringify(page.schemas);
     html = html.replace(
       /<script type="application\/ld\+json" id="dynamic-schema">{}<\/script>/g,
-      `<script type="application/ld+json" id="dynamic-schema">${schemaStr}</script>`
+      () => `<script type="application/ld+json" id="dynamic-schema">${schemaStr}</script>`
     );
 
     // Save output file

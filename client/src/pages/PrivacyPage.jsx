@@ -39,16 +39,19 @@ export default function PrivacyPage() {
                 3. Third-Party API Integrations
               </h3>
               <p>
-                Our AI productivity suite triggers the Google Gemini API to analyze files, generate transcripts, or translate documents. When using these AI tools, your uploaded data is transmitted securely to Google's generative models solely for output transcription or summarization. We do not share your files with advertising networks.
+                Our AI productivity suite triggers the Google Gemini API and compatible speech/language endpoints to analyze files, generate transcripts, or translate documents. When using these AI tools, your uploaded input is transmitted securely solely for generating your requested output. We do not sell your uploaded files to data brokers or advertising networks.
               </p>
             </section>
 
             <section>
               <h3 style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text-main)', marginBottom: '10px' }}>
-                4. Cookies and Web Analytics
+                4. Cookies, Web Analytics &amp; Google AdSense Advertising
               </h3>
+              <p style={{ marginBottom: '10px' }}>
+                We use basic cookies and browser local storage to remember essential interface settings (such as light/dark theme preferences and your local conversion history).
+              </p>
               <p>
-                We may use basic cookies or local storage settings (e.g. to save your light/dark mode preference or locally keep your operations history). These cookies do not track cross-site browsing and contain no personally identifiable details.
+                Third-party vendors, including Google, use cookies to serve ads based on a user&apos;s prior visits to All Tool Master or other websites. Google&apos;s use of advertising cookies enables it and its partners to serve ads based on your visit to this site and/or other sites on the Internet. Users may opt out of personalized advertising by visiting <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-color)', textDecoration: 'underline' }}>Google Ads Settings</a> or <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-color)', textDecoration: 'underline' }}>aboutads.info</a>.
               </p>
             </section>
 
@@ -57,7 +60,7 @@ export default function PrivacyPage() {
                 5. Contact Us
               </h3>
               <p>
-                If you have questions regarding this Privacy Policy, please contact our privacy compliance desk at <a href="mailto:privacy@alltoolmaster.com" style={{ color: 'var(--accent-color)', textDecoration: 'none' }}>privacy@alltoolmaster.com</a>.
+                If you have questions regarding this Privacy Policy or your data rights, please contact our privacy compliance desk at <a href="mailto:vhshah1711@gmail.com" style={{ color: 'var(--accent-color)', textDecoration: 'none' }}>vhshah1711@gmail.com</a>.
               </p>
             </section>
 

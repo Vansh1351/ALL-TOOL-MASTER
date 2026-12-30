@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const domain = 'https://alltoolmaster.me';
-const dateStr = '2026-11-25';
+const dateStr = new Date().toISOString().split('T')[0];
 
 function getBlogSlugs() {
   const blogDataPath = path.join(__dirname, 'src', 'blogData.js');
@@ -92,7 +92,7 @@ const generateSitemap = () => {
     processedRoutes.add(route);
     
     xml += '  <url>\n';
-    xml += `    <loc>${domain}${route}</loc>\n`;
+    xml += `    <loc>${route === '/' ? `${domain}/` : `${domain}${route.replace(/\/+$/, '')}`}</loc>\n`;
     xml += `    <lastmod>${dateStr}</lastmod>\n`;
     xml += `    <changefreq>${freq}</changefreq>\n`;
     xml += `    <priority>${priority}</priority>\n`;

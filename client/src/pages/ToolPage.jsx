@@ -18,7 +18,8 @@ const BACKUP_URL = rawBackupUrl ? rawBackupUrl.replace(/\/+$/, '') : '';
 export default function ToolPage({ tool, setView, setActiveTool, addToHistory, navigate, addToast, incrementConversion, bookmarks = [], toggleBookmark = () => {} }) {
   if (!tool) return null;
 
-  const seoInfo = SEO_DATA[tool.id] || {
+  const currentRoutePath = typeof window !== 'undefined' ? (window.location.pathname.replace(/\/+$/, '') || '/') : '';
+  const baseSeoInfo = SEO_DATA[tool.id] || {
     title: `${tool.title} - Free Online Utilities | All Tool Master`,
     description: tool.desc,
     h1: tool.title,
@@ -27,6 +28,10 @@ export default function ToolPage({ tool, setView, setActiveTool, addToHistory, n
     features: [{ title: 'Free & Fast', desc: 'Convert as many files as you need.' }],
     article: '',
     faqs: []
+  };
+  const seoInfo = {
+    ...baseSeoInfo,
+    ...(SEO_DATA[currentRoutePath] || {})
   };
 
   const renderMarkdown = (text) => {
@@ -955,7 +960,12 @@ Please verify the server status above or try again in a few seconds.`;
     navigate('tool-page', relatedTool);
   };
 
-  const relatedTools = TOOLS_DATA.filter(t => t.id !== tool.id && t.category === tool.category).slice(0, 3);
+  const preferredRelatedTools = Array.isArray(seoInfo.relatedTools)
+    ? seoInfo.relatedTools.map(id => TOOLS_DATA.find(t => t.id === id)).filter(Boolean)
+    : [];
+  const relatedTools = preferredRelatedTools.length > 0
+    ? preferredRelatedTools
+    : TOOLS_DATA.filter(t => t.id !== tool.id && t.category === tool.category).slice(0, 3);
   const fallbackRelatedTools = TOOLS_DATA.filter(t => t.id !== tool.id).slice(0, 3);
   const displayRelated = relatedTools.length > 0 ? relatedTools : fallbackRelatedTools;
 
@@ -1123,6 +1133,9 @@ Please verify the server status above or try again in a few seconds.`;
                       </div>
                     )}
                   </div>
+                  <p style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: '1.5', margin: 0, padding: '10px 12px', borderRadius: '10px', background: 'rgba(0, 210, 255, 0.05)', border: '1px solid var(--border-color)' }}>
+                    <strong>Authorized &amp; Personal Use Only:</strong> Use this tool strictly for public-domain videos, Creative Commons clips, or media you own or have permission to save. Private or DRM-protected streams are not supported.
+                  </p>
                 </>
               )}
 
@@ -1664,17 +1677,15 @@ Please verify the server status above or try again in a few seconds.`;
                     }}
                     onClick={() => setOpenFAQIndex(isOpen ? null : idx)}
                   >
-                    <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', justifyBetween: 'space-between', justifyContent: 'space-between', gap: '12px' }}>
+                    <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                       <h4 style={{ fontSize: '14px', fontWeight: '700', color: isOpen ? 'var(--accent-color)' : 'var(--text-main)', margin: 0 }}>
                         {faq.question}
                       </h4>
                       {isOpen ? <FiChevronUp style={{ color: 'var(--accent-color)' }} /> : <FiChevronDown style={{ color: 'var(--text-muted)' }} />}
                     </div>
-                    {isOpen && (
-                      <div style={{ padding: '0 20px 16px 20px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: '1.6', borderTop: '1px solid var(--border-color)', paddingTop: '10px' }} className="animate-fade-in">
-                        {faq.answer}
-                      </div>
-                    )}
+                    <div style={{ padding: '0 20px 16px 20px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: '1.6', borderTop: '1px solid var(--border-color)', paddingTop: '10px' }}>
+                      {faq.answer}
+                    </div>
                   </div>
                 );
               })}

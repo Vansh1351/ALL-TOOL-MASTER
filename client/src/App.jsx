@@ -668,8 +668,9 @@ export default function App() {
       }
     }
     
-    if (window.location.pathname !== path) {
-      window.history.pushState({}, '', path);
+    const cleanPath = path === '/' ? '/' : path.replace(/\/+$/, '');
+    if (window.location.pathname !== cleanPath) {
+      window.history.pushState({}, '', cleanPath);
     }
     
     document.title = title;
@@ -681,7 +682,7 @@ export default function App() {
     // Update canonical URL
     const canonicalLink = document.getElementById('canonical-url');
     if (canonicalLink) {
-      canonicalLink.setAttribute('href', `https://alltoolmaster.me${path}`);
+      canonicalLink.setAttribute('href', `https://alltoolmaster.me${cleanPath}`);
     }
     
     // Update og:url, og:title, og:description
@@ -731,16 +732,9 @@ export default function App() {
           name: seoInfo?.h1 || activeTool.title,
           url: toolUrl,
           description: seoInfo?.description || activeTool.desc,
-          applicationCategory: 'UtilityApplication',
-          operatingSystem: 'Any',
-          browserRequirements: 'Requires JavaScript',
-          aggregateRating: {
-            '@type': 'AggregateRating',
-            ratingValue: '4.9',
-            reviewCount: '1240',
-            bestRating: '5',
-            worstRating: '1'
-          },
+          applicationCategory: (activeTool.category === 'Downloader' || activeTool.category === 'Converter') ? 'MultimediaApplication' : 'UtilityApplication',
+          operatingSystem: 'All',
+          browserRequirements: 'Requires JavaScript. Works in modern desktop and mobile browsers.',
           offers: {
             '@type': 'Offer',
             price: '0',
@@ -749,7 +743,7 @@ export default function App() {
           provider: {
             '@type': 'Organization',
             name: 'All Tool Master',
-            url: 'https://alltoolmaster.me'
+            url: 'https://alltoolmaster.me/'
           }
         };
 

@@ -130,9 +130,14 @@ export default function Footer({ setView, navigate }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <h4 style={{ fontSize: '13px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>Resources</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '9px', fontSize: '13px' }}>
+              <a href="/converter" onClick={(e) => { e.preventDefault(); handleLinkClick('converter'); }} style={{ ...linkStyle, fontWeight: '700' }}>File Converters</a>
+              <a href="/downloader" onClick={(e) => { e.preventDefault(); handleLinkClick('downloader'); }} style={{ ...linkStyle, fontWeight: '700' }}>Video Downloaders</a>
+              <a href="/ai-notes" onClick={(e) => { e.preventDefault(); handleLinkClick('ai-notes'); }} style={{ ...linkStyle, fontWeight: '700' }}>AI Notes &amp; Subtitles</a>
+              <a href="/utility" onClick={(e) => { e.preventDefault(); handleLinkClick('utility'); }} style={{ ...linkStyle, fontWeight: '700' }}>Digital Utilities</a>
+              <a href="/url-to-mp4-converter" onClick={(e) => { e.preventDefault(); if (typeof window !== 'undefined') window.history.pushState({}, '', '/url-to-mp4-converter'); handleToolClick('url-to-mp4'); }} style={linkStyle}>URL to MP4 Converter</a>
+              <a href="/convert/mp4-to-mp3" onClick={(e) => { e.preventDefault(); if (typeof window !== 'undefined') window.history.pushState({}, '', '/convert/mp4-to-mp3'); handleToolClick('mp4-to-mp3'); }} style={linkStyle}>MP4 to MP3 Converter</a>
               <a href="/blog" onClick={(e) => { e.preventDefault(); handleLinkClick('blog-list'); }} style={{ ...linkStyle, fontWeight: '700' }}>Blog Articles</a>
-              <a href="/deals" onClick={(e) => { e.preventDefault(); handleLinkClick('deals'); }} style={{ ...linkStyle, fontWeight: '700' }}>Deals & Hosting</a>
-              <a href="/hosting/namecheap-review" onClick={(e) => { e.preventDefault(); handleLinkClick('namecheap-review'); }} style={linkStyle}>Namecheap Review</a>
+              <a href="/about" onClick={(e) => { e.preventDefault(); handleLinkClick('about'); }} style={linkStyle}>About Us</a>
               <a href="/author/vansh-shah" onClick={(e) => { e.preventDefault(); handleLinkClick('author'); }} style={linkStyle}>About the Author</a>
               <a href="/faqs" onClick={(e) => { e.preventDefault(); handleLinkClick('faqs'); }} style={linkStyle}>FAQs</a>
               <a href="/contact" onClick={(e) => { e.preventDefault(); handleLinkClick('contact'); }} style={linkStyle}>Contact Us</a>
