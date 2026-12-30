@@ -6,6 +6,7 @@ import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
 import ffprobeInstaller from '@ffprobe-installer/ffprobe';
 import { Readable } from 'stream';
 import archiver from 'archiver';
+import { convertMedia } from './converter.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -171,6 +172,7 @@ const binaryPath = path.join(binDir, binaryName);
 // ── Module-level capability caches (populated after first download) ──────────
 let _cachedHasGlobalFfmpeg = null;  // null = not yet checked
 let _cachedImpersonateTarget = undefined; // undefined = not yet checked
+let _cachedYtdlpBinary = null; // cached binary path
 
 async function checkGlobalFfmpeg() {
   if (_cachedHasGlobalFfmpeg !== null) return _cachedHasGlobalFfmpeg;
@@ -202,6 +204,8 @@ async function checkImpersonateTarget(binary) {
  * Automatically downloads yt-dlp binary if it doesn't exist.
  */
 export async function ensureYtdlp() {
+  if (_cachedYtdlpBinary) return _cachedYtdlpBinary;
+
   // Check if system has a global yt-dlp in PATH
   const hasGlobalYtdlp = await new Promise(resolve => {
     execFile('yt-dlp', ['--version'], (err) => {
@@ -211,7 +215,8 @@ export async function ensureYtdlp() {
 
   if (hasGlobalYtdlp) {
     console.log("Global yt-dlp found in system PATH. Using system installation.");
-    return 'yt-dlp';
+    _cachedYtdlpBinary = 'yt-dlp';
+    return _cachedYtdlpBinary;
   }
 
   if (fs.existsSync(binaryPath)) {
@@ -229,7 +234,8 @@ export async function ensureYtdlp() {
         console.warn("Error running auto-update in background:", e);
       }
     }
-    return binaryPath;
+    _cachedYtdlpBinary = binaryPath;
+    return _cachedYtdlpBinary;
   }
 
   console.log(`Downloading yt-dlp binary from ${downloadUrl}...`);
@@ -248,7 +254,8 @@ export async function ensureYtdlp() {
     }
     
     console.log(`yt-dlp binary saved to ${binaryPath}`);
-    return binaryPath;
+    _cachedYtdlpBinary = binaryPath;
+    return _cachedYtdlpBinary;
   } catch (error) {
     console.error('Error downloading yt-dlp binary:', error);
     throw error;
@@ -279,11 +286,11 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     '--no-playlist',
     '--restrict-filenames',
     '--no-check-certificate',
-    '-N', '8',                      // 8 concurrent parallel streams (dual-stack/IPv6 enabled!)
+    '-N', '8',                      // 8 concurrent parallel streams
     '--buffer-size', '16M',          // 16MB socket buffer for sustained high throughput
     '--http-chunk-size', '10M',      // 10MB chunk size to eliminate overhead
-    '--socket-timeout', '15',
-    '--retries', '2',
+    '--socket-timeout', '8',
+    '--retries', '1',
     '--js-runtimes', 'node'
   ];
 
@@ -299,21 +306,18 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
     args.push('--proxy', '');
   }
 
-  // Use cached impersonate target check
+  // Check impersonate target support (only enabled on specific attempts — can cause 403 on Vimeo/generic!)
   const chromeImpersonateTarget = await checkImpersonateTarget(binary);
-
-  if (chromeImpersonateTarget) {
-    console.log(`yt-dlp: Enabling Chrome TLS impersonation (${chromeImpersonateTarget}).`);
-    args.push('--impersonate', chromeImpersonateTarget);
-  } else {
-    console.log(`yt-dlp: Chrome impersonation not supported by this binary. Skipping.`);
-  }
 
   if (!hasGlobalFfmpeg) {
     console.log("Global ffmpeg not found in PATH. Using bundled/bin directory ffmpeg location.");
     args.push('--ffmpeg-location', binDir);
   } else {
     console.log("Global ffmpeg found in PATH. Using system-installed ffmpeg.");
+  }
+
+  if (Array.isArray(options.extraArgs) && options.extraArgs.length > 0) {
+    args.push(...options.extraArgs);
   }
 
   const resolvedCookiesPath = options.customCookiesPath || (options.useCookies !== false ? setupCookies() : null);
@@ -402,49 +406,47 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 
 
     const isYouTube = url.includes('youtube.com') || url.includes('youtu.be');
+    const isVimeo = url.includes('vimeo.com');
 
     // ── Direct (non-proxy) attempts prioritized for maximum speed ──
-    // Direct connection resolves URLs in ~2-4 seconds!
-
-    // 0. If YOUTUBE_COOKIES / cookies.txt is configured, prioritize flexible-format cookie clients FIRST
-    if (resolvedCookiesPath && isYouTube) {
-      const stripFormat = (arr) => filterArgs(arr, ['-f', '-S', '--remux-video']);
-      const flexFmtArgs = format === 'mp3'
-        ? []
-        : ['-f', quality === '720p' ? 'bv*[height<=720]+ba/b[height<=720]/bv*+ba/b' : quality === '480p' ? 'bv*[height<=480]+ba/b[height<=480]/bv*+ba/b' : quality === '360p' ? 'bv*[height<=360]+ba/b[height<=360]/bv*+ba/b' : 'bv*+ba/b', '--merge-output-format', 'mp4'];
-
-      const cookieAutoArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
-      addAttempt("With cookies (auto client)", cookieAutoArgs, true);
-
-      const cookieWebArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
-      cookieWebArgs.push('--extractor-args', 'youtube:player_client=mweb,web_safari');
-      addAttempt("With cookies (mweb/safari)", cookieWebArgs, true);
-    }
-
-    // 1. Primary Direct Client (Keeps optimized format & -N 8 multi-threading)
-    const attempt1Args = [
-      ...filterArgs([...baseArgs], ['--proxy'])
-    ];
     if (isYouTube) {
-      // With bgutil PO Token provider on 127.0.0.1:4416, mweb + android_vr + ios work cleanly
-      attempt1Args.push('--extractor-args', 'youtube:player_client=mweb,android_vr,ios');
-    }
-    addAttempt(isYouTube ? "Mobile client (direct)" : "Universal direct client", attempt1Args, true);
+      // 0. If YOUTUBE_COOKIES / cookies.txt is configured, prioritize flexible-format cookie client
+      if (resolvedCookiesPath) {
+        const stripFormat = (arr) => filterArgs(arr, ['-f', '-S', '--remux-video']);
+        const flexFmtArgs = format === 'mp3'
+          ? []
+          : ['-f', quality === '720p' ? 'bv*[height<=720]+ba/b[height<=720]/bv*+ba/b' : quality === '480p' ? 'bv*[height<=480]+ba/b[height<=480]/bv*+ba/b' : quality === '360p' ? 'bv*[height<=360]+ba/b[height<=360]/bv*+ba/b' : 'bv*+ba/b', '--merge-output-format', 'mp4'];
 
-    // 2. Fallback Direct Client (only if no cookies, otherwise cookies attempt already tried mweb/safari)
-    if (!isYouTube || !resolvedCookiesPath) {
-      const attempt2Args = [
-        ...filterArgs([...baseArgs], ['--proxy'])
-      ];
-      if (isYouTube) {
-        attempt2Args.push('--extractor-args', 'youtube:player_client=tv,web_embedded');
+        const cookieAutoArgs = [...addCookies(stripFormat(filterArgs([...baseArgs], ['--proxy']))), ...flexFmtArgs];
+        if (chromeImpersonateTarget) cookieAutoArgs.push('--impersonate', chromeImpersonateTarget);
+        addAttempt("With cookies (auto client)", cookieAutoArgs, true);
       }
-      addAttempt("Universal fallback client", attempt2Args, true);
-    }
 
-    // 3. Default client (DIRECT) - only if not YouTube
-    if (!isYouTube) {
-      addAttempt("Default client (direct)", filterArgs([...baseArgs], ['--proxy']), false);
+      // 1. Mobile + PO-Token client (bgutil on 127.0.0.1:4416, works cleanly without --impersonate)
+      const attempt1Args = [...filterArgs([...baseArgs], ['--proxy'])];
+      attempt1Args.push('--extractor-args', 'youtube:player_client=android_vr,mweb,ios');
+      attempt1Args.push('--extractor-args', 'youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416');
+      addAttempt("Mobile client (direct)", attempt1Args, true);
+
+      // 2. TV / Web Embedded fallback
+      const attempt2Args = [...filterArgs([...baseArgs], ['--proxy'])];
+      attempt2Args.push('--extractor-args', 'youtube:player_client=tv_embedded,mweb');
+      attempt2Args.push('--extractor-args', 'youtubepot-bgutilhttp:base_url=http://127.0.0.1:4416');
+      if (chromeImpersonateTarget) attempt2Args.push('--impersonate', chromeImpersonateTarget);
+      addAttempt("Universal fallback client", attempt2Args, true);
+    } else {
+      // Non-YouTube (Vimeo, SoundCloud, TikTok, Twitter, FB, generic URLs):
+      // Try clean standard yt-dlp FIRST (avoids --impersonate 403 errors on Vimeo & generic CDNs!)
+      const cleanArgs = [...filterArgs([...baseArgs], ['--proxy'])];
+      if (isVimeo) cleanArgs.push('--referer', 'https://vimeo.com/');
+      addAttempt("Universal direct client", cleanArgs, true);
+
+      // Fallback WITH Chrome TLS impersonation (for Cloudflare-protected sites)
+      if (chromeImpersonateTarget) {
+        const impArgs = [...filterArgs([...baseArgs], ['--proxy']), '--impersonate', chromeImpersonateTarget];
+        if (isVimeo) impArgs.push('--referer', 'https://vimeo.com/');
+        addAttempt("Impersonate Chrome fallback", impArgs, false);
+      }
     }
 
     // 4. Proxy fallback (when DOWNLOAD_PROXY is set in env)
@@ -496,7 +498,9 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
       const attempt = uniqueAttempts[currentAttemptIndex];
 
       if (cookiesAreInvalid && attempt.args.includes('--cookies')) {
-        attempt.args = filterArgs(attempt.args, ['--cookies']);
+        // Skip duplicate cookie attempts if Google already rejected YOUTUBE_COOKIES
+        currentAttemptIndex++;
+        return runNextAttempt(triedBrowserCookies);
       }
 
       // If proxy was detected dead, dynamically strip --proxy from remaining attempts and force direct
@@ -507,10 +511,10 @@ async function downloadMediaWithYtdlp(url, format, quality, outputDir, options =
 
       console.log(`[Attempt ${currentAttemptIndex + 1}/${uniqueAttempts.length}] Running: ${attempt.name}`);
 
-      // Allow up to 75s for cookie/proxy attempts to finish downloading + ffmpeg merging; fail fast (15s) for cookie-less fallbacks
+      // Keep timeouts crisp so retries finish within ~12-30s instead of hanging >60s
       const hasCookiesArg = attempt.args.includes('--cookies');
       const hasProxyArg = attempt.args.includes('--proxy') && attempt.args[attempt.args.indexOf('--proxy') + 1];
-      const execTimeout = options.singleAttempt ? 25000 : ((hasCookiesArg || hasProxyArg) ? 75000 : 15000);
+      const execTimeout = options.singleAttempt ? 20000 : ((hasCookiesArg || hasProxyArg) ? 30000 : 14000);
       
       const childEnv = { ...process.env };
       if (options.useProxy !== true || proxyIsDead) {
@@ -1314,10 +1318,10 @@ function normalizeUrl(rawUrl) {
     clean = clean.replace('x.com/', 'twitter.com/');
   }
 
-  // Normalize Vimeo URLs to player embed format to bypass broken macos OAuth token check
+  // Keep canonical Vimeo page URL for reliable player/yt-dlp resolution
   const vimeoMatch = clean.match(/vimeo\.com\/(?:video\/)?(\d+)/);
   if (vimeoMatch) {
-    return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
+    return `https://vimeo.com/${vimeoMatch[1]}`;
   }
 
   // Strip tracking query params from Instagram URLs (e.g. ?dmpr=..., ?igsh=...)
@@ -1473,11 +1477,97 @@ async function downloadYouTubePlaylist(playlistUrl, format, quality, outputDir) 
   return zipPath;
 }
 
+/**
+ * Fast-path streaming for direct CDN media URLs (.mp4, .mov, .webm, .mp3, etc.)
+ * avoiding yt-dlp HTML extractor failures and dead community proxy waits.
+ */
+async function tryDirectMediaUrl(url, format, outputDir) {
+  const isKnownPlatform = /(youtube\.com|youtu\.be|instagram\.com|instagr\.am|tiktok\.com|facebook\.com|fb\.watch|twitter\.com|x\.com|vimeo\.com|soundcloud\.com|pinterest\.com)/i.test(url);
+  if (isKnownPlatform) return null;
+
+  const looksLikeMediaExt = /\.(mp4|mov|webm|mkv|m4v|avi|mp3|wav|m4a|aac|ogg)(\?|#|$)/i.test(url);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+
+  try {
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36'
+      },
+      redirect: 'follow',
+      signal: controller.signal
+    });
+    clearTimeout(timeout);
+    if (!res.ok || !res.body) return null;
+
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    const isMediaStream = ct.startsWith('video/') || ct.startsWith('audio/') || (looksLikeMediaExt && ct.includes('octet-stream'));
+    if (!isMediaStream) {
+      try { await res.body.cancel(); } catch {}
+      return null;
+    }
+
+    const urlPathName = (() => {
+      try { return path.basename(new URL(url).pathname); } catch { return ''; }
+    })();
+    const extMatch = (urlPathName.match(/\.(mp4|mov|webm|mkv|m4v|mp3|wav|m4a|aac|ogg)$/i)?.[0]) || (ct.includes('audio') ? '.mp3' : '.mp4');
+    const baseTitle = urlPathName ? urlPathName.replace(/\.[^.]+$/, '') : `media_${Date.now()}`;
+
+    // If user asked for MP3 from a direct video URL, save and extract audio with FFmpeg
+    if (format === 'mp3' && ct.startsWith('video/')) {
+      const tmpIn = path.join(outputDir, `direct_${Date.now()}${extMatch}`);
+      const outMp3 = path.join(outputDir, `download_${Date.now()}_${baseTitle}.mp3`);
+      const buf = Buffer.from(await res.arrayBuffer());
+      fs.writeFileSync(tmpIn, buf);
+      try {
+        await convertMedia(tmpIn, outMp3, 'mp3');
+      } finally {
+        try { fs.unlinkSync(tmpIn); } catch {}
+      }
+      return outMp3;
+    }
+
+    const reader = res.body.getReader();
+    const { done, value: firstChunk } = await reader.read();
+    if (done || !firstChunk || firstChunk.length === 0) {
+      try { await reader.cancel(); } catch {}
+      return null;
+    }
+
+    let sentFirst = false;
+    const stream = new Readable({
+      async read() {
+        try {
+          if (!sentFirst) { sentFirst = true; this.push(Buffer.from(firstChunk)); return; }
+          const { done: d, value } = await reader.read();
+          this.push(d ? null : Buffer.from(value));
+        } catch (err) { this.destroy(err); }
+      },
+      destroy(err, cb) { reader.cancel().catch(() => {}).finally(() => cb(err)); }
+    });
+
+    console.log(`[Direct Stream] Streaming ${baseTitle}${extMatch} (${ct})`);
+    return {
+      stream,
+      filename: `${baseTitle}${extMatch}`.replace(/[^a-zA-Z0-9._-]/g, '_'),
+      contentType: ct,
+      contentLength: res.headers.get('content-length')
+    };
+  } catch (err) {
+    clearTimeout(timeout);
+    return null;
+  }
+}
+
 async function downloadSingleMedia(url, format, quality, outputDir) {
   const isInstagram = url.includes('instagram.com') || url.includes('instagr.am');
   const isVimeo = url.includes('vimeo.com');
 
-  // ── Vimeo: dedicated fast open player config scraper (1s resolution) ──────
+  // ── 0. Direct media URL fast-path (/url-to-mp4-converter CDN links) ───────
+  const directRes = await tryDirectMediaUrl(url, format, outputDir);
+  if (directRes) return directRes;
+
+  // ── Vimeo: dedicated fast open player config scraper -> clean yt-dlp fallback ──────
   if (isVimeo) {
     console.log('[Vimeo] Detected Vimeo URL. Using dedicated fast Vimeo resolver...');
     try {
@@ -1506,31 +1596,24 @@ async function downloadSingleMedia(url, format, quality, outputDir) {
     }
   }
 
-  // ── High-Speed Dual-Engine: Cobalt priority -> Piped YouTube fallback -> multi-threaded yt-dlp ──
-  try {
-    console.log('[Media Engine] Attempting ultra-fast Cobalt resolver (priority)...');
-    const filePath = await downloadWithCobalt(url, format, quality, outputDir);
-    return filePath;
-  } catch (cobaltError) {
-    if (url.includes('youtube.com') || url.includes('youtu.be')) {
-      try {
-        console.warn(`[Media Engine] Cobalt unavailable (${cobaltError.message}). Trying Piped API fallback...`);
-        const pipedPath = await downloadYouTubeViaPiped(url, format, outputDir);
-        return pipedPath;
-      } catch (pipedErr) {
-        console.warn(`[Media Engine] Piped fallback failed (${pipedErr.message}). Falling back to yt-dlp...`);
-      }
-    } else {
-      console.warn(`[Media Engine] Cobalt resolver unavailable (${cobaltError.message}). Falling back to multi-threaded yt-dlp...`);
-    }
+  // ── Optional Cobalt resolver (only if COBALT_API_URL is configured; skip dead hardcoded hosts) ──
+  if (process.env.COBALT_API_URL) {
     try {
-      const filePath = await downloadMediaWithYtdlp(url, format, quality, outputDir);
+      console.log('[Media Engine] Attempting configured Cobalt resolver...');
+      const filePath = await downloadWithCobalt(url, format, quality, outputDir);
       return filePath;
-    } catch (ytdlpError) {
-      console.error(`[Media Engine] yt-dlp fallback also failed: ${ytdlpError.message}`);
-      const friendlyMsg = getFriendlyErrorMessage(ytdlpError.message, url);
-      throw new Error(`${friendlyMsg} [Cobalt detail: ${cobaltError.message}]`);
+    } catch (cobaltErr) {
+      console.warn(`[Media Engine] Configured Cobalt failed (${cobaltErr.message}). Proceeding to yt-dlp...`);
     }
+  }
+
+  // ── Fast multi-threaded yt-dlp engine ───────────────────────────────────
+  try {
+    const filePath = await downloadMediaWithYtdlp(url, format, quality, outputDir);
+    return filePath;
+  } catch (ytdlpError) {
+    console.error(`[Media Engine] yt-dlp failed: ${ytdlpError.message}`);
+    throw new Error(getFriendlyErrorMessage(ytdlpError.message, url));
   }
 }
 

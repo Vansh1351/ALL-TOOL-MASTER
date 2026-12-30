@@ -32,7 +32,7 @@ export default function ToolModal({ tool, onClose, addToHistory }) {
 
   // Set default format based on tool category
   React.useEffect(() => {
-    if (tool.id === 'mp4-to-mp3') setTargetFormat('mp4');
+    if (tool.id === 'mp4-to-mp3') setTargetFormat('mp3');
     else if (tool.id === 'image-converter') setTargetFormat('png');
     else if (tool.id === 'pdf-converter') setTargetFormat('docx');
     else if (tool.id === 'zip-extractor') setTargetFormat('unzip');

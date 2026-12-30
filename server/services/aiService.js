@@ -1252,13 +1252,20 @@ async function localInpaint({ filePath, mimeType, maskPath, regions, uploadsDir 
   const workingMask = Array.from({ length: height }, (_, y) => new Uint8Array(isMasked[y]));
   
   let maskedCount = 0;
+  let minX = width, minY = height, maxX = -1, maxY = -1;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (workingMask[y][x] === 1) maskedCount++;
+      if (workingMask[y][x] === 1) {
+        maskedCount++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
     }
   }
   
-  console.log(`[Local Inpaint] Inpainting ${maskedCount} pixels...`);
+  console.log(`[Local Inpaint] Inpainting ${maskedCount} pixels (ROI ${minX},${minY}..${maxX},${maxY})...`);
   
   let iterations = 0;
   const maxIterations = 500;
@@ -1267,8 +1274,8 @@ async function localInpaint({ filePath, mimeType, maskPath, regions, uploadsDir 
     iterations++;
     const boundaryPixels = [];
     
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
         if (workingMask[y][x] === 1) {
           let hasUnmaskedNeighbor = false;
           for (let dy = -1; dy <= 1; dy++) {

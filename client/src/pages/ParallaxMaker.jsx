@@ -376,6 +376,10 @@ export default function ParallaxMaker({ tool, setView, setActiveTool, addToast, 
           responseType: 'blob',
           headers: { 'Content-Type': 'multipart/form-data' }
         });
+        if (res.data?.type?.includes('application/json')) {
+          const errJson = JSON.parse(await res.data.text());
+          throw new Error(errJson.error || 'MP4 conversion failed.');
+        }
         finalBlob = res.data;
         finalName = `parallax_effect_${Date.now()}.mp4`;
       }

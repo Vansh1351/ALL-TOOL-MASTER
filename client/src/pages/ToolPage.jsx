@@ -138,6 +138,7 @@ export default function ToolPage({ tool, setView, setActiveTool, addToHistory, n
 
   const fileInputRef = useRef(null);
   const timerRef = useRef(null);
+  const stageTimersRef = useRef([]);
   const startTimeRef = useRef(null);
 
   const saveInlineKeyAndProcess = (e) => {
@@ -584,8 +585,9 @@ export default function ToolPage({ tool, setView, setActiveTool, addToHistory, n
     }, 500);
 
     // Advance stage labels to give user feedback during server-side processing
+    stageTimersRef.current.forEach(t => clearTimeout(t));
     const stageTimings = [2500, 6000, 12000, 22000]; // ms when each stage kicks in
-    stageTimings.forEach((ms, idx) => setTimeout(() => setProcessingStage(s => Math.max(s, idx + 1)), ms));
+    stageTimersRef.current = stageTimings.map((ms, idx) => setTimeout(() => setProcessingStage(s => Math.max(s, idx + 1)), ms));
 
     const apiKey = localStorage.getItem('gemini_api_key') || '';
 
@@ -1028,17 +1030,18 @@ Please verify the server status above or try again in a few seconds.`;
         </button>
       </div>
 
-      {/* Main Grid: Tool Workspace Left, Sticky Info Panel Right */}
+      {/* Main Grid: Tool Workspace + Feature Highlights Left, Sticky Info Panel Right */}
       <div style={{
         display: 'grid',
         gridTemplateColumns: '1.2fr 0.8fr',
-        gap: '36px',
+        gap: '32px',
         alignItems: 'start',
-        marginBottom: '60px'
+        marginBottom: '40px'
       }} className="tool-page-grid">
         
-        {/* Left Column: Tool workspace panel */}
-        <div className="glass-panel" style={{ padding: '30px', borderRadius: '24px', border: '1px solid var(--border-color)' }}>
+        {/* Left Column: Tool workspace panel + Key Features (fills column space cleanly) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+          <div className="glass-panel" style={{ padding: '28px', borderRadius: '24px', border: '1px solid var(--border-color)' }}>
           {/* Header */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '28px' }}>
             <div style={{
@@ -1500,6 +1503,23 @@ Please verify the server status above or try again in a few seconds.`;
             </div>
           )}
 
+          </div>
+
+          {/* Feature Highlights Grid inside left column to eliminate empty vertical void */}
+          {seoInfo.features && seoInfo.features.length > 0 && (
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: '16px'
+            }}>
+              {seoInfo.features.map((feat, i) => (
+                <div key={i} className="glass-panel" style={{ padding: '18px', borderRadius: '16px', background: 'rgba(0,0,0,0.03)', border: '1px solid var(--border-color)' }}>
+                  <h4 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '6px', color: 'var(--accent-color)' }}>{feat.title}</h4>
+                  <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', lineHeight: '1.5', margin: 0 }}>{feat.desc}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Right Column: Sticky instruction / Related tools panel */}
@@ -1618,26 +1638,11 @@ Please verify the server status above or try again in a few seconds.`;
       </div>
 
       {/* Programmatic SEO content article (1000+ words) */}
-      <section style={{ borderTop: '1px solid var(--border-color)', paddingTop: '40px', marginBottom: '60px' }}>
+      <section style={{ borderTop: '1px solid var(--border-color)', paddingTop: '36px', marginBottom: '48px' }}>
         <div style={{ maxWidth: '850px', margin: '0 auto' }}>
-          <h2 style={{ fontSize: '26px', fontWeight: '800', marginBottom: '24px', textAlign: 'center' }}>
+          <h2 style={{ fontSize: '26px', fontWeight: '800', marginBottom: '20px', textAlign: 'center' }}>
             Complete Guide & Reference Manual
           </h2>
-          
-          {/* Feature Grid */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-            gap: '20px',
-            marginBottom: '40px'
-          }}>
-            {seoInfo.features.map((feat, i) => (
-              <div key={i} className="glass-panel" style={{ padding: '20px', borderRadius: '14px', background: 'rgba(0,0,0,0.03)' }}>
-                <h4 style={{ fontSize: '14px', fontWeight: '700', marginBottom: '6px', color: 'var(--accent-color)' }}>{feat.title}</h4>
-                <p style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: '1.5' }}>{feat.desc}</p>
-              </div>
-            ))}
-          </div>
 
           {/* Markdown dynamic content body */}
           <div 
