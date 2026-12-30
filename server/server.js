@@ -579,22 +579,32 @@ app.post('/api/magic-text', upload.single('file'), async (req, res) => {
  * Gemini / Flow / Veo Watermark & Metadata Cleaner API
  * Supports Video (MP4/MOV/WebM), Audio (MP3/WAV/M4A), and Image (JPG/PNG/WebP)
  */
-app.post('/api/gemini-watermark-remove', upload.single('file'), async (req, res) => {
+app.post('/api/gemini-watermark-remove', upload.fields([
+  { name: 'file', maxCount: 1 },
+  { name: 'mask', maxCount: 1 }
+]), async (req, res) => {
   req.setTimeout(300000);
   res.setTimeout(300000);
-  if (!req.file) {
+  const mediaFile = req.files?.file?.[0];
+  const maskFile = req.files?.mask?.[0];
+
+  if (!mediaFile) {
+    if (maskFile) try { fs.unlinkSync(maskFile.path); } catch (e) {}
     return res.status(400).json({ error: 'Media file is required.' });
   }
 
-  const inputPath = req.file.path;
-  const { mode, removeWatermarkBox, xPct, yPct, wPct, hPct, signalClean } = req.body || {};
-  console.log(`[Gemini Clean] Processing ${req.file.originalname} (${req.file.mimetype}, mode=${mode || 'auto'})`);
+  const inputPath = mediaFile.path;
+  const maskPath = maskFile ? maskFile.path : null;
+  const { mode, maskShape, removeWatermarkBox, xPct, yPct, wPct, hPct, signalClean } = req.body || {};
+  console.log(`[Gemini Clean] Processing ${mediaFile.originalname} (${mediaFile.mimetype}, mode=${mode || 'auto'}, hasMask=${!!maskPath}, shape=${maskShape || 'auto'})`);
 
   try {
     const result = await processGeminiClean({
       filePath: inputPath,
-      mimeType: req.file.mimetype,
-      originalName: req.file.originalname,
+      maskPath,
+      maskShape: maskShape || 'auto',
+      mimeType: mediaFile.mimetype,
+      originalName: mediaFile.originalname,
       mode: mode || 'auto',
       removeWatermarkBox,
       xPct,
@@ -606,6 +616,7 @@ app.post('/api/gemini-watermark-remove', upload.single('file'), async (req, res)
     });
 
     try { if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath); } catch (e) {}
+    if (maskPath) try { if (fs.existsSync(maskPath)) fs.unlinkSync(maskPath); } catch (e) {}
 
     res.setHeader('Content-Type', result.mimeType || 'application/octet-stream');
     res.download(result.outputPath, result.filename, (err) => {
@@ -618,6 +629,7 @@ app.post('/api/gemini-watermark-remove', upload.single('file'), async (req, res)
   } catch (error) {
     console.error('[Gemini Clean] Error:', error.message);
     try { if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath); } catch (e) {}
+    if (maskPath) try { if (fs.existsSync(maskPath)) fs.unlinkSync(maskPath); } catch (e) {}
     if (global.gc) { try { global.gc(); } catch (e) {} }
     res.status(400).json({ error: error.message });
   }

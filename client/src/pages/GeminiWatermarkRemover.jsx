@@ -10,145 +10,235 @@ const rawBackendUrl = import.meta.env.VITE_API_URL || 'https://vansh135-all-tool
 const BACKEND_URL = rawBackendUrl.replace(/\/+$/, '');
 
 const CORNER_PRESETS = [
-  { id: 'auto', label: 'Auto-Detected Region (Recommended)', x: 88, y: 78, w: 8, h: 12, removeBox: true },
-  { id: 'gemini-br', label: 'Gemini Sparkle (Bottom-Right)', x: 87, y: 78, w: 10, h: 13, removeBox: true },
-  { id: 'flow-veo-br', label: 'Google Flow / Veo Badge (Wide)', x: 78, y: 82, w: 20, h: 12, removeBox: true },
-  { id: 'bottom-left', label: 'Bottom-Left Corner', x: 2, y: 82, w: 18, h: 12, removeBox: true },
-  { id: 'top-right', label: 'Top-Right Corner', x: 82, y: 3, w: 16, h: 11, removeBox: true },
-  { id: 'meta-only', label: 'Metadata / Signal Clean Only (No Box)', x: 88, y: 78, w: 8, h: 12, removeBox: false }
+  { id: 'auto', label: 'Auto-Detected Logo Silhouette (Zero-Blur)', x: 89, y: 79, w: 6, h: 10, maskShape: 'auto', removeBox: true },
+  { id: 'gemini-br', label: 'Gemini 4-Point Sparkle (Bottom-Right)', x: 89, y: 79, w: 6, h: 10, maskShape: 'sparkle', removeBox: true },
+  { id: 'flow-veo-br', label: 'Google Flow / Veo Badge (Bottom-Right)', x: 82, y: 84, w: 15, h: 10, maskShape: 'sparkle', removeBox: true },
+  { id: 'bottom-left', label: 'Bottom-Left Sparkle / Badge', x: 3, y: 82, w: 8, h: 11, maskShape: 'sparkle', removeBox: true },
+  { id: 'top-right', label: 'Top-Right Sparkle / Badge', x: 88, y: 4, w: 8, h: 11, maskShape: 'sparkle', removeBox: true },
+  { id: 'meta-only', label: 'Metadata / Signal Clean Only (No Mask)', x: 89, y: 79, w: 6, h: 10, maskShape: 'auto', removeBox: false }
 ];
 
 /**
- * Scans 4 corners of an RGBA canvas frame (plus optional second video frame for static-logo persistence)
- * to locate bright semi-transparent watermark glyphs like the Gemini Sparkle or Flow/Veo badge.
+ * Evaluates whether pixel (px, py) lies inside a concave 4-point Gemini astroid star fitted to [rx, ry, rw, rh].
+ */
+function isInsideSparkle(px, py, rx, ry, rw, rh) {
+  const cx = rx + rw / 2;
+  const cy = ry + rh / 2;
+  const radX = Math.max(2, rw * 0.48);
+  const radY = Math.max(2, rh * 0.48);
+  const nx = Math.abs(px - cx) / radX;
+  const ny = Math.abs(py - cy) / radY;
+  // Concave 4-point star equation (exponent 0.56 matches Gemini's curved 4-point sparkle)
+  return (Math.pow(nx, 0.56) + Math.pow(ny, 0.56)) <= 1.04;
+}
+
+/**
+ * Multi-frame stationary logo detector:
+ * Compares 2-3 frames across time to isolate pixels that remain stationary & brighter than
+ * their immediate local ring background (ignoring moving swirls, stars, or clouds!).
  */
 function detectWatermarkInFrames(framesData, width, height) {
   if (!framesData || framesData.length === 0 || !width || !height) return null;
 
   const corners = [
-    { name: 'Bottom-Right', x0: Math.floor(width * 0.72), x1: Math.floor(width * 0.985), y0: Math.floor(height * 0.68), y1: Math.floor(height * 0.975) },
-    { name: 'Bottom-Left',  x0: Math.floor(width * 0.015), x1: Math.floor(width * 0.28), y0: Math.floor(height * 0.68), y1: Math.floor(height * 0.975) },
-    { name: 'Top-Right',    x0: Math.floor(width * 0.72), x1: Math.floor(width * 0.985), y0: Math.floor(height * 0.02), y1: Math.floor(height * 0.30) },
-    { name: 'Top-Left',     x0: Math.floor(width * 0.015), x1: Math.floor(width * 0.28), y0: Math.floor(height * 0.02), y1: Math.floor(height * 0.30) }
+    { name: 'Bottom-Right', x0: Math.floor(width * 0.74), x1: Math.floor(width * 0.985), y0: Math.floor(height * 0.68), y1: Math.floor(height * 0.97) },
+    { name: 'Bottom-Left',  x0: Math.floor(width * 0.015), x1: Math.floor(width * 0.26), y0: Math.floor(height * 0.68), y1: Math.floor(height * 0.97) },
+    { name: 'Top-Right',    x0: Math.floor(width * 0.74), x1: Math.floor(width * 0.985), y0: Math.floor(height * 0.02), y1: Math.floor(height * 0.30) },
+    { name: 'Top-Left',     x0: Math.floor(width * 0.015), x1: Math.floor(width * 0.26), y0: Math.floor(height * 0.02), y1: Math.floor(height * 0.30) }
   ];
 
-  const f0 = framesData[0];
-  const f1 = framesData.length > 1 ? framesData[1] : null;
-  const lum0 = new Float32Array(width * height);
-  const lum1 = f1 ? new Float32Array(width * height) : null;
-
-  for (let i = 0; i < width * height; i++) {
-    const o = i * 4;
-    lum0[i] = 0.299 * f0[o] + 0.587 * f0[o + 1] + 0.114 * f0[o + 2];
-    if (f1) {
-      lum1[i] = 0.299 * f1[o] + 0.587 * f1[o + 1] + 0.114 * f1[o + 2];
+  const lums = framesData.map(f => {
+    const arr = new Float32Array(width * height);
+    for (let i = 0; i < width * height; i++) {
+      const o = i * 4;
+      arr[i] = 0.299 * f[o] + 0.587 * f[o + 1] + 0.114 * f[o + 2];
     }
-  }
+    return arr;
+  });
 
-  let bestResult = null;
+  const multiFrame = lums.length >= 2;
+  let best = null;
   let bestScore = 0;
 
   for (const c of corners) {
-    // Score pixels that exhibit strong local luminance contrast/edge & persist across frames
-    const hits = [];
-    for (let y = Math.max(4, c.y0); y < Math.min(height - 4, c.y1); y++) {
-      for (let x = Math.max(4, c.x0); x < Math.min(width - 4, c.x1); x++) {
-        const idx = y * width + x;
-        const center = lum0[idx];
-
-        // Estimate background brightness around a 9x9 ring
-        let ringSum = 0;
-        let ringCnt = 0;
-        for (let dy = -6; dy <= 6; dy += 3) {
-          for (let dx = -6; dx <= 6; dx += 3) {
-            if (Math.abs(dx) < 3 && Math.abs(dy) < 3) continue;
-            ringSum += lum0[(y + dy) * width + (x + dx)];
-            ringCnt++;
-          }
-        }
-        const localBg = ringSum / (ringCnt || 1);
-        const diff = Math.abs(center - localBg);
-
-        // High local contrast typical of semi-transparent white/dark Gemini/Veo badges
-        if (diff > 14) {
-          // If 2 video frames available, boost static overlays vs moving background
-          const temporalDiff = lum1 ? Math.abs(center - lum1[idx]) : 0;
-          const weight = lum1 ? (temporalDiff < 24 ? 2.2 : 0.35) : 1.0;
-          if (weight >= 1.0) {
-            hits.push({ x, y, w: diff * weight });
-          }
-        }
-      }
-    }
-
-    if (hits.length < 12) continue;
-
-    // Find densest sub-cluster via simple grid histogram (avoid stray isolated noise)
-    const cell = 10;
-    const grid = new Map();
-    for (const pt of hits) {
-      const gx = Math.floor(pt.x / cell);
-      const gy = Math.floor(pt.y / cell);
-      const key = `${gx},${gy}`;
-      grid.set(key, (grid.get(key) || 0) + pt.w);
-    }
-
-    let peakKey = null;
+    const cW = c.x1 - c.x0;
+    const cH = c.y1 - c.y0;
+    const map = new Float32Array(cW * cH);
     let peakVal = 0;
-    for (const [k, v] of grid) {
-      if (v > peakVal) {
-        peakVal = v;
-        peakKey = k;
+    let peakLx = -1;
+    let peakLy = -1;
+
+    for (let y = Math.max(6, c.y0); y < Math.min(height - 6, c.y1); y++) {
+      for (let x = Math.max(6, c.x0); x < Math.min(width - 6, c.x1); x++) {
+        const idx = y * width + x;
+
+        // Check temporal stability when multiple frames exist
+        let maxDrift = 0;
+        if (multiFrame) {
+          for (let f = 1; f < lums.length; f++) {
+            const d = Math.abs(lums[0][idx] - lums[f][idx]);
+            if (d > maxDrift) maxDrift = d;
+          }
+        }
+
+        // Minimum positive excess above immediate 7-px surrounding background across ALL sampled frames
+        let minExcess = Infinity;
+        for (let f = 0; f < lums.length; f++) {
+          const L = lums[f];
+          let bgSum = 0;
+          let cnt = 0;
+          for (let dy = -6; dy <= 6; dy += 3) {
+            for (let dx = -6; dx <= 6; dx += 3) {
+              if (Math.abs(dx) < 3 && Math.abs(dy) < 3) continue;
+              bgSum += L[(y + dy) * width + (x + dx)];
+              cnt++;
+            }
+          }
+          const excess = Math.abs(L[idx] - bgSum / cnt);
+          if (excess < minExcess) minExcess = excess;
+        }
+
+        // Reject moving cosmic clouds / particles when multiFrame drift exceeds static logo signal
+        if (multiFrame && maxDrift > Math.max(16, minExcess * 0.75)) continue;
+
+        if (minExcess > 11) {
+          const lx = x - c.x0;
+          const ly = y - c.y0;
+          const score = multiFrame ? (minExcess / (1 + maxDrift * 0.08)) : minExcess;
+          map[ly * cW + lx] = score;
+          if (score > peakVal) {
+            peakVal = score;
+            peakLx = lx;
+            peakLy = ly;
+          }
+        }
       }
     }
-    if (!peakKey) continue;
 
-    const [pkx, pky] = peakKey.split(',').map(Number);
-    const clusterCenterX = (pkx + 0.5) * cell;
-    const clusterCenterY = (pky + 0.5) * cell;
+    if (peakLx < 0 || peakVal < 12) continue;
 
-    // Collect hits within ~9% radius of peak cluster
-    const maxRx = width * 0.10;
-    const maxRy = height * 0.10;
-    let minX = width, maxX = 0, minY = height, maxY = 0;
-    let clusterScore = 0;
-    let count = 0;
+    // Tight connected component BFS seeded at the strongest stationary corner peak
+    // Prevents expanding into neighboring bright background swirls!
+    const maxRadiusX = Math.max(12, Math.floor(width * 0.055));
+    const maxRadiusY = Math.max(12, Math.floor(height * 0.075));
+    const visited = new Uint8Array(cW * cH);
+    const queue = [[peakLx, peakLy]];
+    visited[peakLy * cW + peakLx] = 1;
+    const component = [];
+    let compScore = 0;
 
-    for (const pt of hits) {
-      if (Math.abs(pt.x - clusterCenterX) <= maxRx && Math.abs(pt.y - clusterCenterY) <= maxRy) {
-        if (pt.x < minX) minX = pt.x;
-        if (pt.x > maxX) maxX = pt.x;
-        if (pt.y < minY) minY = pt.y;
-        if (pt.y > maxY) maxY = pt.y;
-        clusterScore += pt.w;
-        count++;
+    let minX = peakLx, maxX = peakLx, minY = peakLy, maxY = peakLy;
+    while (queue.length > 0 && component.length < 4000) {
+      const [lx, ly] = queue.shift();
+      const s = map[ly * cW + lx];
+      component.push([lx + c.x0, ly + c.y0]);
+      compScore += s;
+      if (lx < minX) minX = lx;
+      if (lx > maxX) maxX = lx;
+      if (ly < minY) minY = ly;
+      if (ly > maxY) maxY = ly;
+
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = lx + dx;
+          const ny = ly + dy;
+          if (nx < 0 || nx >= cW || ny < 0 || ny >= cH) continue;
+          if (Math.abs(nx - peakLx) > maxRadiusX || Math.abs(ny - peakLy) > maxRadiusY) continue;
+          const nIdx = ny * cW + nx;
+          if (!visited[nIdx] && map[nIdx] > 9) {
+            visited[nIdx] = 1;
+            queue.push([nx, ny]);
+          }
+        }
       }
     }
 
-    // Prioritize Bottom-Right slightly when tied (standard Gemini/Flow/Veo corner)
-    const cornerBonus = c.name === 'Bottom-Right' ? 1.35 : 1.0;
-    const finalScore = clusterScore * cornerBonus;
+    if (component.length < 10) continue;
 
-    if (count >= 8 && finalScore > bestScore) {
-      bestScore = finalScore;
-      const xPct = Math.max(1, Math.floor((minX / width) * 100 - 1.5));
-      const yPct = Math.max(1, Math.floor((minY / height) * 100 - 1.5));
-      const wPct = Math.max(5, Math.min(30, Math.ceil(((maxX - minX) / width) * 100 + 3.2)));
-      const hPct = Math.max(6, Math.min(22, Math.ceil(((maxY - minY) / height) * 100 + 3.2)));
-      bestResult = {
+    const cornerBonus = c.name === 'Bottom-Right' ? 1.4 : 1.0;
+    const totalScore = compScore * cornerBonus;
+    if (totalScore > bestScore) {
+      bestScore = totalScore;
+      const gx0 = minX + c.x0;
+      const gy0 = minY + c.y0;
+      const gx1 = maxX + c.x0;
+      const gy1 = maxY + c.y0;
+
+      const xPct = Math.max(1, Math.floor((gx0 / width) * 100 - 1.0));
+      const yPct = Math.max(1, Math.floor((gy0 / height) * 100 - 1.0));
+      const wPct = Math.max(4, Math.min(22, Math.ceil(((gx1 - gx0) / width) * 100 + 2.2)));
+      const hPct = Math.max(5, Math.min(18, Math.ceil(((gy1 - gy0) / height) * 100 + 2.2)));
+
+      best = {
         corner: c.name,
-        x: Math.min(94, xPct),
-        y: Math.min(92, yPct),
+        x: Math.min(95, xPct),
+        y: Math.min(94, yPct),
         w: Math.min(99 - xPct, wPct),
-        h: Math.min(99 - yPct, hPct)
+        h: Math.min(99 - yPct, hPct),
+        pixels: component,
+        scanW: width,
+        scanH: height
       };
     }
   }
 
-  return bestResult;
+  return best;
 }
 
-function cleanImageOnCanvas(img, box, removeBox, signalClean, origName) {
+/**
+ * Generates a PNG grayscale mask Blob matching the detected silhouette (or crisp 4-point sparkle)
+ * so FFmpeg `removelogo` cleanly interpolates ONLY watermark pixels with zero rectangular blur.
+ */
+async function buildMaskBlobForUpload(w, h, box, maskShape, detectedHit) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, w, h);
+
+  const rx = (box.x / 100) * w;
+  const ry = (box.y / 100) * h;
+  const rw = (box.w / 100) * w;
+  const rh = (box.h / 100) * h;
+
+  if (maskShape === 'detected' && detectedHit?.pixels?.length > 10) {
+    const sx = w / detectedHit.scanW;
+    const sy = h / detectedHit.scanH;
+    ctx.fillStyle = '#ffffff';
+    for (const [px, py] of detectedHit.pixels) {
+      ctx.beginPath();
+      ctx.arc(px * sx, py * sy, Math.max(2, sx * 1.6), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (maskShape === 'box') {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(rx, ry, rw, rh);
+  } else {
+    // Crisp 4-point concave Gemini Sparkle SVG path
+    const cx = rx + rw / 2;
+    const cy = ry + rh / 2;
+    const radX = rw * 0.48;
+    const radY = rh * 0.48;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(2, Math.min(w, h) * 0.003);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - radY);
+    ctx.quadraticCurveTo(cx, cy, cx + radX, cy);
+    ctx.quadraticCurveTo(cx, cy, cx, cy + radY);
+    ctx.quadraticCurveTo(cx, cy, cx - radX, cy);
+    ctx.quadraticCurveTo(cx, cy, cx, cy - radY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  return await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+}
+
+function cleanImageOnCanvas(img, box, removeBox, maskShape, detectedHit, signalClean, origName) {
   const w = img.naturalWidth || img.width;
   const h = img.naturalHeight || img.height;
   const canvas = document.createElement('canvas');
@@ -170,19 +260,46 @@ function cleanImageOnCanvas(img, box, removeBox, signalClean, origName) {
 
     const mask = Array.from({ length: h }, () => new Uint8Array(w));
     let remaining = 0;
-    for (let y = ry; y < yEnd; y++) {
-      for (let x = rx; x < xEnd; x++) {
-        mask[y][x] = 1;
-        remaining++;
+
+    if (maskShape === 'detected' && detectedHit?.pixels?.length > 10) {
+      const sx = w / detectedHit.scanW;
+      const sy = h / detectedHit.scanH;
+      const pad = Math.max(1, Math.ceil(sx));
+      for (const [px, py] of detectedHit.pixels) {
+        const cx = Math.round(px * sx);
+        const cy = Math.round(py * sy);
+        for (let dy = -pad; dy <= pad; dy++) {
+          for (let dx = -pad; dx <= pad; dx++) {
+            const nx = cx + dx, ny = cy + dy;
+            if (nx >= 1 && nx < w - 1 && ny >= 1 && ny < h - 1 && mask[ny][nx] === 0) {
+              mask[ny][nx] = 1;
+              remaining++;
+            }
+          }
+        }
+      }
+    } else {
+      for (let y = ry; y < yEnd; y++) {
+        for (let x = rx; x < xEnd; x++) {
+          if (maskShape === 'box' || isInsideSparkle(x, y, rx, ry, rw, rh)) {
+            mask[y][x] = 1;
+            remaining++;
+          }
+        }
       }
     }
 
+    const scanMinY = Math.max(1, ry - 4);
+    const scanMaxY = Math.min(h - 2, yEnd + 4);
+    const scanMinX = Math.max(1, rx - 4);
+    const scanMaxX = Math.min(w - 2, xEnd + 4);
+
     let iter = 0;
-    while (remaining > 0 && iter < 400) {
+    while (remaining > 0 && iter < 300) {
       iter++;
       const boundary = [];
-      for (let y = ry; y < yEnd; y++) {
-        for (let x = rx; x < xEnd; x++) {
+      for (let y = scanMinY; y <= scanMaxY; y++) {
+        for (let x = scanMinX; x <= scanMaxX; x++) {
           if (mask[y][x] !== 1) continue;
           let hasClean = false;
           for (let dy = -1; dy <= 1 && !hasClean; dy++) {
@@ -269,7 +386,9 @@ function cleanImageOnCanvas(img, box, removeBox, signalClean, origName) {
 export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, addToast, incrementConversion, addToHistory }) {
   const [mode, setMode] = useState('video'); // 'video' | 'image' | 'audio'
   const [presetId, setPresetId] = useState('auto');
-  const [box, setBox] = useState({ x: 88, y: 78, w: 8, h: 12 });
+  const [maskShape, setMaskShape] = useState('sparkle'); // 'sparkle' | 'detected' | 'box'
+  const [box, setBox] = useState({ x: 89, y: 79, w: 6, h: 10 });
+  const [detectedHit, setDetectedHit] = useState(null);
   const [detectedCornerInfo, setDetectedCornerInfo] = useState('');
   const [isScanning, setIsScanning] = useState(false);
   const [removeWatermarkBox, setRemoveWatermarkBox] = useState(true);
@@ -309,6 +428,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
     setStatus('idle');
     setProgress(0);
     setErrorMsg('');
+    setDetectedHit(null);
     setDetectedCornerInfo('');
     if (resultUrl) URL.revokeObjectURL(resultUrl);
     setResultUrl('');
@@ -317,15 +437,10 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
     setMediaPreviewUrl('');
     setImageBatch([]);
 
-    if (nextMode === 'image') {
-      setPresetId('auto');
-      setBox({ x: 87, y: 82, w: 10, h: 12 });
-      setRemoveWatermarkBox(true);
-    } else if (nextMode === 'video') {
-      setPresetId('auto');
-      setBox({ x: 88, y: 78, w: 8, h: 12 });
-      setRemoveWatermarkBox(true);
-    }
+    setPresetId('auto');
+    setMaskShape('sparkle');
+    setBox({ x: 89, y: 79, w: 6, h: 10 });
+    setRemoveWatermarkBox(true);
   };
 
   const applyPreset = (id) => {
@@ -334,6 +449,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
     setPresetId(id);
     setBox({ x: p.x, y: p.y, w: p.w, h: p.h });
     setRemoveWatermarkBox(p.removeBox);
+    if (p.maskShape && p.maskShape !== 'auto') setMaskShape(p.maskShape);
     setDetectedCornerInfo('');
   };
 
@@ -342,8 +458,8 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
     if (!v || !v.videoWidth || !v.videoHeight) return;
     setIsScanning(true);
     try {
-      const scanW = 480;
-      const scanH = Math.max(160, Math.round((v.videoHeight / v.videoWidth) * scanW));
+      const scanW = 540;
+      const scanH = Math.max(180, Math.round((v.videoHeight / v.videoWidth) * scanW));
       const off = document.createElement('canvas');
       off.width = scanW;
       off.height = scanH;
@@ -352,7 +468,9 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
       const prevPaused = v.paused;
       const prevTime = v.currentTime;
       const dur = v.duration && Number.isFinite(v.duration) ? v.duration : 2;
-      const seekTimes = dur > 1.5 ? [Math.min(0.4, dur * 0.15), Math.min(dur * 0.65, 3.0)] : [0];
+      const seekTimes = dur > 1.2
+        ? [Math.min(0.4, dur * 0.12), Math.min(dur * 0.5, 2.2), Math.max(0.5, dur * 0.85)]
+        : [0];
       const frames = [];
 
       for (const t of seekTimes) {
@@ -363,7 +481,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
           };
           v.addEventListener('seeked', onSeeked);
           v.currentTime = t;
-          setTimeout(resolve, 350);
+          setTimeout(resolve, 380);
         });
         ctx.drawImage(v, 0, 0, scanW, scanH);
         frames.push(ctx.getImageData(0, 0, scanW, scanH).data);
@@ -376,14 +494,17 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
       if (hit) {
         setPresetId('auto');
         setRemoveWatermarkBox(true);
+        setDetectedHit(hit);
+        setMaskShape('sparkle');
         setBox({ x: hit.x, y: hit.y, w: hit.w, h: hit.h });
-        setDetectedCornerInfo(`Auto-detected at ${hit.corner} (X:${hit.x}% Y:${hit.y}% W:${hit.w}% H:${hit.h}%)`);
+        setDetectedCornerInfo(`Auto-detected stationary logo at ${hit.corner} (X:${hit.x}% Y:${hit.y}% W:${hit.w}% H:${hit.h}%)`);
         if (addToast) addToast(`Auto-detected watermark at ${hit.corner}!`, 'success');
       } else {
-        setDetectedCornerInfo('Using standard Bottom-Right Gemini/Flow corner region');
+        setDetectedHit(null);
+        setDetectedCornerInfo('Set to tight Bottom-Right Gemini Sparkle corner');
       }
     } catch (e) {
-      setDetectedCornerInfo('Using standard Bottom-Right corner preset');
+      setDetectedCornerInfo('Set to tight Bottom-Right Gemini Sparkle corner');
     } finally {
       setIsScanning(false);
     }
@@ -396,8 +517,8 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
     try {
       const natW = img.naturalWidth || img.width;
       const natH = img.naturalHeight || img.height;
-      const scanW = 480;
-      const scanH = Math.max(160, Math.round((natH / natW) * scanW));
+      const scanW = 540;
+      const scanH = Math.max(180, Math.round((natH / natW) * scanW));
       const off = document.createElement('canvas');
       off.width = scanW;
       off.height = scanH;
@@ -407,10 +528,13 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
       if (hit) {
         setPresetId('auto');
         setRemoveWatermarkBox(true);
+        setDetectedHit(hit);
+        setMaskShape('sparkle');
         setBox({ x: hit.x, y: hit.y, w: hit.w, h: hit.h });
-        setDetectedCornerInfo(`Auto-detected at ${hit.corner} (X:${hit.x}% Y:${hit.y}% W:${hit.w}% H:${hit.h}%)`);
+        setDetectedCornerInfo(`Auto-detected logo at ${hit.corner} (X:${hit.x}% Y:${hit.y}% W:${hit.w}% H:${hit.h}%)`);
       } else {
-        setDetectedCornerInfo('Using Bottom-Right Gemini Sparkle corner preset');
+        setDetectedHit(null);
+        setDetectedCornerInfo('Set to tight Bottom-Right Gemini Sparkle preset');
       }
     } finally {
       setIsScanning(false);
@@ -423,6 +547,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
 
     setStatus('idle');
     setErrorMsg('');
+    setDetectedHit(null);
     setDetectedCornerInfo('');
     if (resultUrl) URL.revokeObjectURL(resultUrl);
     setResultUrl('');
@@ -462,7 +587,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
     setCurrentTime(0);
   };
 
-  // Draw zoomed corner alignment preview for Video/Image
+  // Draw zoomed corner alignment preview WITH exact silhouette mask highlight!
   useEffect(() => {
     const canvas = zoomCanvasRef.current;
     if (!canvas || mode === 'audio' || !removeWatermarkBox) return;
@@ -474,7 +599,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
       const srcH = source.videoHeight || source.naturalHeight || 0;
       if (!srcW || !srcH) return;
 
-      const padPct = 6;
+      const padPct = 5;
       const sxPct = Math.max(0, box.x - padPct);
       const syPct = Math.max(0, box.y - padPct);
       const swPct = Math.min(100 - sxPct, box.w + padPct * 2);
@@ -493,17 +618,52 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
       const relW = (box.w / swPct) * canvas.width;
       const relH = (box.h / shPct) * canvas.height;
 
+      // Bounding box frame
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.7)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(relX, relY, relW, relH);
+      ctx.setLineDash([]);
+
+      // Exact silhouette mask highlight (zero-blur area)
+      ctx.save();
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.35)';
       ctx.strokeStyle = '#22d3ee';
       ctx.lineWidth = 2;
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
-      ctx.fillRect(relX, relY, relW, relH);
-      ctx.strokeRect(relX, relY, relW, relH);
+
+      if (maskShape === 'detected' && detectedHit?.pixels?.length > 10) {
+        for (const [px, py] of detectedHit.pixels) {
+          const pPctX = (px / detectedHit.scanW) * 100;
+          const pPctY = (py / detectedHit.scanH) * 100;
+          const dx = ((pPctX - sxPct) / swPct) * canvas.width;
+          const dy = ((pPctY - syPct) / shPct) * canvas.height;
+          ctx.fillRect(dx - 1, dy - 1, 3, 3);
+        }
+      } else if (maskShape === 'box') {
+        ctx.fillRect(relX, relY, relW, relH);
+        ctx.strokeRect(relX, relY, relW, relH);
+      } else {
+        const cx = relX + relW / 2;
+        const cy = relY + relH / 2;
+        const rx = relW * 0.48;
+        const ry = relH * 0.48;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - ry);
+        ctx.quadraticCurveTo(cx, cy, cx + rx, cy);
+        ctx.quadraticCurveTo(cx, cy, cx, cy + ry);
+        ctx.quadraticCurveTo(cx, cy, cx - rx, cy);
+        ctx.quadraticCurveTo(cx, cy, cx, cy - ry);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
     };
 
     const timer = setInterval(drawCorner, mode === 'video' ? 180 : 350);
     drawCorner();
     return () => clearInterval(timer);
-  }, [mode, mediaPreviewUrl, box, removeWatermarkBox]);
+  }, [mode, mediaPreviewUrl, box, removeWatermarkBox, maskShape, detectedHit]);
 
   const togglePlay = () => {
     const v = videoElRef.current;
@@ -536,7 +696,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
             img.onload = res;
             img.onerror = () => rej(new Error(`Could not load ${item.name}`));
           });
-          const out = await cleanImageOnCanvas(img, box, removeWatermarkBox, signalClean, item.name);
+          const out = await cleanImageOnCanvas(img, box, removeWatermarkBox, maskShape, i === 0 ? detectedHit : null, signalClean, item.name);
           updated.push({ ...item, cleanedUrl: out.dataUrl, blob: out.blob, ext: out.ext });
           setProgress(Math.round(((i + 1) / imageBatch.length) * 100));
         }
@@ -555,7 +715,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
             timestamp: new Date().toLocaleTimeString()
           });
         }
-        if (addToast) addToast(`Cleaned ${updated.length} image(s) in browser!`, 'success');
+        if (addToast) addToast(`Cleaned ${updated.length} image(s) cleanly with zero blur!`, 'success');
       } catch (err) {
         setErrorMsg(err.message || 'Image cleaning failed.');
         setStatus('error');
@@ -577,12 +737,20 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
     const fd = new FormData();
     fd.append('file', mediaFile);
     fd.append('mode', mode);
+    fd.append('maskShape', maskShape);
     fd.append('removeWatermarkBox', String(removeWatermarkBox));
     fd.append('xPct', String(box.x));
     fd.append('yPct', String(box.y));
     fd.append('wPct', String(box.w));
     fd.append('hPct', String(box.h));
     fd.append('signalClean', String(signalClean));
+
+    if (mode === 'video' && removeWatermarkBox && maskShape !== 'box') {
+      const vw = videoElRef.current?.videoWidth || 1280;
+      const vh = videoElRef.current?.videoHeight || 720;
+      const maskBlob = await buildMaskBlobForUpload(vw, vh, box, maskShape, detectedHit);
+      if (maskBlob) fd.append('mask', maskBlob, 'sparkle_mask.png');
+    }
 
     try {
       const res = await axios.post(`${BACKEND_URL}/api/gemini-watermark-remove`, fd, {
@@ -637,6 +805,48 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
     }
   };
 
+  // SVG path inside overlay box representing crisp 4-point Gemini sparkle highlight
+  const renderHighlightOverlay = () => (
+    <div style={{
+      position: 'absolute',
+      left: `${box.x}%`,
+      top: `${box.y}%`,
+      width: `${box.w}%`,
+      height: `${box.h}%`,
+      border: '1.5px dashed rgba(34, 211, 238, 0.75)',
+      pointerEvents: 'none',
+      boxSizing: 'border-box',
+      borderRadius: '4px'
+    }}>
+      {maskShape !== 'box' ? (
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={{ width: '100%', height: '100%', display: 'block' }}>
+          <path
+            d="M 50 2 Q 50 50 98 50 Q 50 50 50 98 Q 50 50 2 50 Q 50 50 50 2 Z"
+            fill="rgba(34, 211, 238, 0.32)"
+            stroke="#22d3ee"
+            strokeWidth="3"
+          />
+        </svg>
+      ) : (
+        <div style={{ width: '100%', height: '100%', background: 'rgba(34, 211, 238, 0.22)' }} />
+      )}
+      <span style={{
+        position: 'absolute',
+        top: '-22px',
+        right: 0,
+        fontSize: '10px',
+        fontWeight: '800',
+        background: '#06b6d4',
+        color: '#04101d',
+        padding: '2px 6px',
+        borderRadius: '4px',
+        whiteSpace: 'nowrap'
+      }}>
+        AI Watermark
+      </span>
+    </div>
+  );
+
   return (
     <div className="container animate-fade-in" style={{ padding: '24px 0 60px 0' }}>
       {/* Header */}
@@ -654,12 +864,11 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
               Gemini Watermark &amp; AI Metadata Remover
             </h1>
             <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', margin: 0 }}>
-              Automatically detects &amp; highlights Gemini, Google Flow &amp; Veo corner watermarks across Video, Image, and Audio.
+              Precision shape-mask removal with zero rectangular blur — strips corner badges across Video, Image, and Audio.
             </p>
           </div>
         </div>
 
-        {/* Mode Switcher */}
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {[
             { id: 'video', label: 'Video (Flow / Veo)', icon: FiVideo },
@@ -684,7 +893,6 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
 
       {/* Main Studio Grid */}
       <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 0.85fr', gap: '24px', alignItems: 'start', marginBottom: '44px' }} className="tool-page-grid">
-        {/* Left: Workspace & Preview */}
         <div className="glass-panel" style={{ padding: '24px', borderRadius: '22px', border: '1px solid var(--border-color)' }}>
           {!mediaPreviewUrl ? (
             <div
@@ -716,9 +924,9 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
               </h3>
               <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', margin: 0 }}>
                 {mode === 'video'
-                  ? 'Auto-detects & highlights Gemini/Flow corner badges automatically • Exports clean HD MP4'
+                  ? 'Tight stationary sparkle detection + FFmpeg silhouette mask removal (zero blur box) • Exports clean HD MP4'
                   : mode === 'image'
-                    ? 'Auto-detects corner logo & removes EXIF/C2PA metadata in your browser'
+                    ? 'Tight shape-mask corner cleaning + EXIF/C2PA metadata stripping in browser'
                     : 'Strips C2PA/ID3 metadata headers & normalizes spectral bands cleanly'}
               </p>
             </div>
@@ -780,7 +988,6 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
                 </div>
               )}
 
-              {/* Video Stage (custom controls placed BELOW frame so bottom-right watermark is 100% visible!) */}
               {mode === 'video' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div
@@ -800,39 +1007,9 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
                       onPause={() => setIsPlaying(false)}
                       style={{ width: '100%', maxHeight: '420px', display: 'block', objectFit: 'contain' }}
                     />
-                    {removeWatermarkBox && status !== 'done' && (
-                      <div style={{
-                        position: 'absolute',
-                        left: `${box.x}%`,
-                        top: `${box.y}%`,
-                        width: `${box.w}%`,
-                        height: `${box.h}%`,
-                        border: '2px dashed #22d3ee',
-                        boxShadow: '0 0 0 2px rgba(34, 211, 238, 0.25), 0 0 18px rgba(34, 211, 238, 0.55)',
-                        background: 'rgba(34, 211, 238, 0.22)',
-                        pointerEvents: 'none',
-                        boxSizing: 'border-box',
-                        borderRadius: '4px'
-                      }}>
-                        <span style={{
-                          position: 'absolute',
-                          top: '-22px',
-                          right: 0,
-                          fontSize: '10px',
-                          fontWeight: '800',
-                          background: '#06b6d4',
-                          color: '#04101d',
-                          padding: '2px 6px',
-                          borderRadius: '4px',
-                          whiteSpace: 'nowrap'
-                        }}>
-                          AI Watermark
-                        </span>
-                      </div>
-                    )}
+                    {removeWatermarkBox && status !== 'done' && renderHighlightOverlay()}
                   </div>
 
-                  {/* Clean playback controls BELOW video so corner sparkle isn't covered */}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 12px', borderRadius: '10px', background: 'var(--bg-grid)', border: '1px solid var(--border-color)' }}>
                     <button onClick={togglePlay} className="btn btn-secondary" style={{ padding: '6px 10px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                       {isPlaying ? <FiPause size={13} /> : <FiPlay size={13} />}
@@ -869,35 +1046,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
                     onLoad={() => { if (status !== 'done' && !showBefore) runAutoDetectImage(); }}
                     style={{ maxWidth: '100%', maxHeight: '420px', display: 'block', margin: '0 auto' }}
                   />
-                  {removeWatermarkBox && status !== 'done' && (
-                    <div style={{
-                      position: 'absolute',
-                      left: `${box.x}%`,
-                      top: `${box.y}%`,
-                      width: `${box.w}%`,
-                      height: `${box.h}%`,
-                      border: '2px dashed #22d3ee',
-                      boxShadow: '0 0 0 2px rgba(34, 211, 238, 0.25), 0 0 18px rgba(34, 211, 238, 0.55)',
-                      background: 'rgba(34, 211, 238, 0.22)',
-                      pointerEvents: 'none',
-                      borderRadius: '4px'
-                    }}>
-                      <span style={{
-                        position: 'absolute',
-                        top: '-22px',
-                        right: 0,
-                        fontSize: '10px',
-                        fontWeight: '800',
-                        background: '#06b6d4',
-                        color: '#04101d',
-                        padding: '2px 6px',
-                        borderRadius: '4px',
-                        whiteSpace: 'nowrap'
-                      }}>
-                        AI Watermark
-                      </span>
-                    </div>
-                  )}
+                  {removeWatermarkBox && status !== 'done' && renderHighlightOverlay()}
                 </div>
               )}
 
@@ -914,7 +1063,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
               {status === 'processing' && (
                 <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(34,211,238,0.06)', border: '1px solid rgba(34,211,238,0.2)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', fontWeight: '700', marginBottom: '8px' }}>
-                    <span>{mode === 'video' ? 'Processing frame-by-frame with FFmpeg...' : 'Cleaning media...'}</span>
+                    <span>{mode === 'video' ? 'Removing watermark silhouette cleanly with FFmpeg...' : 'Cleaning media...'}</span>
                     <span>{progress}%</span>
                   </div>
                   <div style={{ width: '100%', height: '8px', background: 'var(--bg-grid)', borderRadius: '10px', overflow: 'hidden' }}>
@@ -961,11 +1110,11 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
           )}
         </div>
 
-        {/* Right: Alignment Controls, Corner Zoom & Metadata Options */}
-        <div className="glass-panel" style={{ padding: '24px', borderRadius: '22px', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+        {/* Right: Alignment Controls, Mask Mode, Corner Zoom & Metadata Options */}
+        <div className="glass-panel" style={{ padding: '24px', borderRadius: '22px', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <FiSliders style={{ color: 'var(--accent-color)' }} />
-            <h3 style={{ fontSize: '16px', fontWeight: '800', margin: 0 }}>Watermark &amp; Signal Controls</h3>
+            <h3 style={{ fontSize: '16px', fontWeight: '800', margin: 0 }}>Precision Logo Mask Controls</h3>
           </div>
 
           {mode !== 'audio' && (
@@ -978,6 +1127,17 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
                   {CORNER_PRESETS.map(p => (
                     <option key={p.id} value={p.id}>{p.label}</option>
                   ))}
+                </select>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
+                  Removal Mask Shape (Zero Rectangular Smear)
+                </label>
+                <select className="select-field" value={maskShape} onChange={(e) => setMaskShape(e.target.value)}>
+                  <option value="sparkle">Gemini 4-Point Sparkle Silhouette (Recommended)</option>
+                  <option value="detected">Auto-Detected Stationary Pixel Silhouette</option>
+                  <option value="box">Full Rectangular Box (Wide Text Badges Only)</option>
                 </select>
               </div>
 
@@ -996,8 +1156,8 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
                     {[
                       { k: 'x', label: 'X Pos (%)', min: 0, max: 95 },
                       { k: 'y', label: 'Y Pos (%)', min: 0, max: 95 },
-                      { k: 'w', label: 'Width (%)', min: 2, max: 40 },
-                      { k: 'h', label: 'Height (%)', min: 2, max: 30 }
+                      { k: 'w', label: 'Width (%)', min: 2, max: 35 },
+                      { k: 'h', label: 'Height (%)', min: 2, max: 25 }
                     ].map(ctrl => (
                       <div key={ctrl.k}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '2px' }}>
@@ -1021,7 +1181,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
 
                   <div>
                     <span style={{ fontSize: '11.5px', fontWeight: '700', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
-                      Zoomed Corner Alignment Preview
+                      Zoomed Silhouette Alignment Preview
                     </span>
                     <canvas
                       ref={zoomCanvasRef}
@@ -1041,7 +1201,6 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
             </>
           )}
 
-          {/* Metadata & Signal Normalization Options */}
           <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--bg-grid)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '13px', fontWeight: '600' }}>
               <input type="checkbox" checked={true} readOnly />
@@ -1069,7 +1228,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
           <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: '1.5', margin: 0, display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
             <FiShield style={{ flexShrink: 0, marginTop: '2px', color: 'var(--accent-color)' }} />
             <span>
-              <strong>Editor Transparency Note:</strong> Visible Gemini, Veo, and Flow corner logos are cleaned frame-by-frame alongside C2PA/EXIF metadata removal and spectral/spatial normalization. Cryptographic SynthID verification relies on proprietary external detectors and cannot be guaranteed 100% erased by public client or FFmpeg tools. Use strictly for AI clips you generated or own.
+              <strong>Editor Transparency Note:</strong> Visible Gemini, Veo, and Flow corner logos are cleaned strictly along the logo silhouette via FFmpeg <code>removelogo</code> &amp; canvas mask interpolation alongside C2PA/EXIF metadata removal. Use strictly for AI clips you generated or own.
             </span>
           </p>
         </div>
@@ -1084,8 +1243,8 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', marginBottom: '36px' }}>
             {[
               { step: '1. Upload Video, Image, or Audio', desc: 'Drop your Google Flow, Veo, Gemini, or Nano Banana export (MP4, MOV, JPG, PNG, MP3, WAV).' },
-              { step: '2. Auto-Detect & Verify Corner', desc: 'Corner watermark is scanned & highlighted automatically across frames, ready for fine-tuning in the Zoomed Preview.' },
-              { step: '3. Export Clean Timeline Media', desc: 'Remove corner marks frame-by-frame, strip C2PA/EXIF metadata, and download ready for Premiere or CapCut.' }
+              { step: '2. Auto-Detect Logo Silhouette', desc: 'Stationary multi-frame scanning pinpoints the exact corner sparkle without catching moving background swirls.' },
+              { step: '3. Zero-Blur Silhouette Export', desc: 'FFmpeg removelogo cleans strictly the star/badge silhouette and strips C2PA/EXIF metadata, keeping surrounding pixels razor sharp.' }
             ].map((item, idx) => (
               <div key={idx} className="glass-panel" style={{ padding: '18px', borderRadius: '16px', border: '1px solid var(--border-color)' }}>
                 <h3 style={{ fontSize: '15px', fontWeight: '800', color: 'var(--accent-color)', marginBottom: '6px' }}>{item.step}</h3>
@@ -1100,12 +1259,12 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {[
               {
-                q: 'Does it automatically detect and highlight the Gemini / Flow corner watermark?',
-                a: 'Yes! As soon as your video or image finishes loading, our multi-frame corner scanner checks all 4 corners for semi-transparent logo badges, highlights the region automatically with a glowing box, and lets you fine-tune with sliders or click Auto-Detect again.'
+                q: 'Why does the Sparkle Silhouette mode avoid rectangular blur?',
+                a: 'Rectangular box filters smear edge pixels across an entire square. Our Sparkle Silhouette & Auto-Detected Pixel Mask uses FFmpeg removelogo strictly along the thin star glyph pixels, leaving 100% of surrounding stars, textures, and background footage untouched.'
               },
               {
-                q: 'Does it work on Google Flow & Veo MP4 videos?',
-                a: 'Yes! Select Video mode, verify the highlighted box in the Zoomed Corner Preview, and our FFmpeg delogo pipeline removes the corner badge cleanly across every frame.'
+                q: 'Does it automatically detect and highlight the Gemini / Flow corner watermark?',
+                a: 'Yes! Multi-frame temporal analysis compares frames across time to isolate stationary corner logos and highlights the exact star/badge shape inside the preview and Zoomed Corner Alignment view.'
               },
               {
                 q: 'Does it strip C2PA Content Credentials and EXIF metadata?',
@@ -1113,7 +1272,7 @@ export default function GeminiWatermarkRemover({ tool, setView, setActiveTool, a
               },
               {
                 q: 'Are Gemini images cleaned inside my browser?',
-                a: 'Yes. Single or batch images (up to 10 files) run edge-aware corner patch cleaning directly inside HTML5 Canvas without waiting in queues.'
+                a: 'Yes. Single or batch images (up to 10 files) run edge-aware silhouette patch cleaning directly inside HTML5 Canvas without waiting in queues.'
               }
             ].map((faq, idx) => (
               <div key={idx} className="glass-panel" style={{ padding: '16px 20px', borderRadius: '14px', border: '1px solid var(--border-color)' }}>
