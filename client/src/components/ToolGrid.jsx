@@ -294,6 +294,20 @@ export const TOOLS_DATA = [
     ]
   },
   {
+    id: 'gemini-watermark-remover',
+    title: 'Gemini Watermark & AI Metadata Remover',
+    desc: 'Remove Gemini, Google Flow & Veo corner watermarks across Video, Image & Audio + strip C2PA/EXIF metadata.',
+    icon: FiStar,
+    color: '#3b82f6',
+    category: 'Utility',
+    routes: ['/gemini-watermark-remover', '/utility/gemini-watermark-remover', '/synthid-remover'],
+    keywords: [
+      'gemini watermark remover', 'google flow watermark remover', 'veo watermark remover', 'synthid remover',
+      'remove gemini logo from video', 'remove gemini sparkle from image', 'ai video watermark cleaner',
+      'c2pa metadata remover', 'flow video cleaner', 'ai audio metadata cleaner'
+    ]
+  },
+  {
     id: 'vocal-remover',
     title: 'Audio Vocal Remover & Karaoke Maker',
     desc: 'Split any song into isolated Acapella vocals and clean Instrumental karaoke audio tracks.',

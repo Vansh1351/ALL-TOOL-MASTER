@@ -1958,6 +1958,43 @@ Twitter (X) is the epicenter of breaking news, sports highlights, and viral meme
       { question: 'Can I combine multiple PNG images and MP4 videos?', answer: 'Yes. Stack as many transparent PNGs, background photos, video clips, and floating text layers as you want, each with its own parallax depth speed.' },
       { question: 'What video formats can I export?', answer: 'You can export instantly as WebM in your browser or export universal HD MP4 ready for YouTube, Instagram Reels, and TikTok.' }
     ]
+  },
+  'gemini-watermark-remover': {
+    title: 'Gemini Watermark Remover — Clean Flow, Veo Videos, Images & Audio | All Tool Master',
+    description: 'Remove visible Gemini, Google Flow, and Veo corner watermarks from videos and images, strip C2PA/EXIF metadata, and normalize audio/video signals cleanly for video editors.',
+    h1: 'Gemini Watermark & AI Metadata Remover',
+    introduction: 'Built specifically for video editors and creative teams producing clips in Google Flow, Veo, Gemini, and Imagen. Clean corner sparkle badges from MP4/MOV videos and JPG/PNG/WebP images, strip C2PA/EXIF/XMP metadata across Video, Image, and Audio, and export timeline-ready files in original resolution.',
+    howTo: [
+      'Choose Video, Image (batch up to 10), or Audio mode and drop your Gemini, Google Flow, or Veo file.',
+      'Select the Gemini Sparkle or Google Flow / Veo corner preset and verify pixel-exact framing inside the Zoomed Corner Preview.',
+      'Toggle visible badge removal, C2PA/EXIF metadata stripping, and signal normalization, then click Remove Watermark & Export.'
+    ],
+    features: [
+      { title: 'Google Flow & Veo Video Cleaner', desc: 'Frame-by-frame FFmpeg delogo interpolation removes bottom-right badges cleanly across 16:9 and 9:16 timelines.' },
+      { title: 'Dual Zoomed Corner Aligner', desc: 'Adjust X/Y position and box size with a live magnified corner preview before exporting.' },
+      { title: 'Batch Gemini Image Cleanup', desc: 'Clean up to 10 JPG, PNG, or WebP images directly in your browser with Before/After comparison.' },
+      { title: 'C2PA & Metadata Stripper', desc: 'Removes container tags, EXIF, XMP, and optional audio/video signal normalization across MP4, MP3, WAV, and PNG.' }
+    ],
+    relatedTools: ['watermark-remover', 'object-remover', 'parallax-video-maker'],
+    article: `
+### Clean Gemini, Flow & Veo Media for Post-Production Timelines
+
+Video editors compositing AI b-roll from Google Flow, Veo, or Gemini into Premiere Pro, DaVinci Resolve, or CapCut often deal with distracting corner sparkle badges and embedded container tags. All Tool Master's **Gemini Watermark & AI Metadata Remover** gives editors a fast unified workflow across video, image, and audio without heavyweight desktop plugins.
+
+### Frame-Accurate Corner Delogo + Browser Image Unblending
+
+In **Video mode**, our backend probes exact video stream dimensions and runs FFmpeg edge-interpolated delogo across every frame at high quality (\`libx264\` CRF 18, \`yuv420p\`) while stripping MP4/MOV container metadata (\`-map_metadata -1\`). In **Image mode**, single or batch uploads run concentric distance-weighted patch cleaning directly inside HTML5 Canvas with instant Before/After preview and zero added watermarks.
+
+### Audio & Metadata Hygiene — Transparent Capabilities
+
+In **Audio** and **Deep Signal Normalization** modes, all EXIF, ID3, XMP, and C2PA container tags are removed alongside clean spectral/spatial resampling. As part of our transparent engineering standards, please note that cryptographic SynthID verification relies on proprietary external detectors and cannot be guaranteed 100% erased by public client or FFmpeg tools. Always process assets you generated, own, or have permission to edit.
+`,
+    faqs: [
+      { question: 'Does it work on Google Flow & Veo MP4 videos?', answer: 'Yes! Select Video mode, choose the Google Flow / Veo Badge preset (or adjust X/Y/Width/Height in the Zoomed Corner Preview), and our FFmpeg delogo pipeline removes the corner badge cleanly across every frame.' },
+      { question: 'Does it strip C2PA Content Credentials and EXIF metadata?', answer: 'Yes. Every Video, Audio, and Image export strips C2PA manifests, EXIF tags, XMP blocks, and generator headers automatically.' },
+      { question: 'Are Gemini images cleaned inside my browser?', answer: 'Yes. Single or batch images (up to 10 files) run edge-aware corner patch cleaning directly inside HTML5 Canvas without waiting in queues.' },
+      { question: 'What does the Deep Signal & Frequency Normalization Pass do?', answer: 'It runs a subtle spatial crop-and-restore pass on images/video and gentle band filtering + resampling on audio alongside metadata removal. Keep in mind cryptographic SynthID watermarks cannot be guaranteed 100% erased by any public client or FFmpeg tool.' }
+    ]
   }
 
 };

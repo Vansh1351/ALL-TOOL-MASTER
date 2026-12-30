@@ -11,6 +11,7 @@ import { downloadMedia, ensureYtdlp } from './services/downloader.js';
 import { processAiTool, removeWatermark } from './services/aiService.js';
 import { compressFile } from './services/compressor.js';
 import { handlePdfSecurityOrOptimize, handlePdfConversion, handlePdfIntelligence, extractMagicTextFromImage } from './services/pdfService.js';
+import { processGeminiClean } from './services/geminiCleanService.js';
 import archiver from 'archiver';
 
 dotenv.config();
@@ -570,6 +571,54 @@ app.post('/api/magic-text', upload.single('file'), async (req, res) => {
     res.json({ blocks });
   } catch (error) {
     try { fs.unlinkSync(req.file.path); } catch (e) {}
+    res.status(400).json({ error: error.message });
+  }
+});
+
+/**
+ * Gemini / Flow / Veo Watermark & Metadata Cleaner API
+ * Supports Video (MP4/MOV/WebM), Audio (MP3/WAV/M4A), and Image (JPG/PNG/WebP)
+ */
+app.post('/api/gemini-watermark-remove', upload.single('file'), async (req, res) => {
+  req.setTimeout(300000);
+  res.setTimeout(300000);
+  if (!req.file) {
+    return res.status(400).json({ error: 'Media file is required.' });
+  }
+
+  const inputPath = req.file.path;
+  const { mode, removeWatermarkBox, xPct, yPct, wPct, hPct, signalClean } = req.body || {};
+  console.log(`[Gemini Clean] Processing ${req.file.originalname} (${req.file.mimetype}, mode=${mode || 'auto'})`);
+
+  try {
+    const result = await processGeminiClean({
+      filePath: inputPath,
+      mimeType: req.file.mimetype,
+      originalName: req.file.originalname,
+      mode: mode || 'auto',
+      removeWatermarkBox,
+      xPct,
+      yPct,
+      wPct,
+      hPct,
+      signalClean,
+      uploadsDir
+    });
+
+    try { if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath); } catch (e) {}
+
+    res.setHeader('Content-Type', result.mimeType || 'application/octet-stream');
+    res.download(result.outputPath, result.filename, (err) => {
+      try { if (result.outputPath && fs.existsSync(result.outputPath)) fs.unlinkSync(result.outputPath); } catch (e) {}
+      if (global.gc) { try { global.gc(); } catch (e) {} }
+      if (err && err.code !== 'EPIPE' && err.code !== 'ECONNABORTED') {
+        console.error('[Gemini Clean] Send error:', err);
+      }
+    });
+  } catch (error) {
+    console.error('[Gemini Clean] Error:', error.message);
+    try { if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath); } catch (e) {}
+    if (global.gc) { try { global.gc(); } catch (e) {} }
     res.status(400).json({ error: error.message });
   }
 });

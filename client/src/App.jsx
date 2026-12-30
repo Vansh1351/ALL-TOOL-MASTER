@@ -29,6 +29,7 @@ const BusinessCardMaker = React.lazy(() => import('./pages/BusinessCardMaker'));
 const ThumbnailMaker = React.lazy(() => import('./pages/ThumbnailMaker'));
 const PDFSuite = React.lazy(() => import('./pages/PDFSuite'));
 const ParallaxMaker = React.lazy(() => import('./pages/ParallaxMaker'));
+const GeminiWatermarkRemover = React.lazy(() => import('./pages/GeminiWatermarkRemover'));
 const DealsPage = React.lazy(() => import('./pages/DealsPage'));
 
 // New Page Modules
@@ -1623,6 +1624,8 @@ export default function App() {
               <PDFSuite tool={activeTool} setView={setView} setActiveTool={setActiveTool} addToHistory={addToHistory} navigate={navigate} addToast={addToast} incrementConversion={incrementConversion} />
             ) : activeTool.id === 'parallax-video-maker' ? (
               <ParallaxMaker tool={activeTool} setView={setView} setActiveTool={setActiveTool} addToHistory={addToHistory} addToast={addToast} incrementConversion={incrementConversion} />
+            ) : activeTool.id === 'gemini-watermark-remover' ? (
+              <GeminiWatermarkRemover tool={activeTool} setView={setView} setActiveTool={setActiveTool} addToHistory={addToHistory} addToast={addToast} incrementConversion={incrementConversion} />
             ) : (
               <ToolPage 
                 tool={activeTool} 
